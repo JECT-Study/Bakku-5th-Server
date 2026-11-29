@@ -23,6 +23,7 @@ import com.ject.common.event.notification.NotificationTargetType;
 import com.ject.common.event.notification.NotificationType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -68,6 +69,8 @@ class SendChatMessageHandlerTest {
     }
 
     @Test
+    @Tag("183-chatroom-exit-exchange")
+    @Tag("AC:183-chatroom-exit-exchange:AC-11")
     @DisplayName("참여 이력이 없는 회원은 CHAT_002이고 본인이 나간 방은 CHAT_008이다")
     void send_nonParticipantAndLeftParticipant_areDistinguished() {
         assertChatError(ChatErrorCode.NOT_CHAT_PARTICIPANT,
@@ -311,6 +314,7 @@ class SendChatMessageHandlerTest {
         @Override public Optional<ChatRoom> findByPostIdAndRequesterId(Long postId, Long requesterId) { return Optional.empty(); }
         @Override public Optional<Long> findChatRoomIdByExchangeId(Long exchangeId) { return Optional.empty(); }
         @Override public int countActiveRequestsByPostId(Long postId) { return 0; }
+        @Override public List<ChatRoom> findAllByPostIdIn(Collection<Long> postIds) { return List.of(); }
     }
 
     private static class FakeChatMessageRepository implements ChatMessageRepository {

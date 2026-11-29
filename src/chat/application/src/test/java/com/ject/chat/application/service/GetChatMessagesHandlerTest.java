@@ -14,6 +14,7 @@ import com.ject.chat.domain.repository.ChatMessageRepository;
 import com.ject.chat.domain.repository.ChatRoomRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -56,6 +57,8 @@ class GetChatMessagesHandlerTest {
     }
 
     @Test
+    @Tag("183-chatroom-exit-exchange")
+    @Tag("AC:183-chatroom-exit-exchange:AC-11")
     @DisplayName("나간 참여자가 메시지 이력을 조회하면 CHAT_002")
     void handle_leftViewer_throwsChat002() {
         roomRepository.room = room(NOW);
@@ -137,6 +140,7 @@ class GetChatMessagesHandlerTest {
         @Override public Optional<ChatRoom> findByPostIdAndRequesterId(Long postId, Long requesterId) { return Optional.empty(); }
         @Override public Optional<Long> findChatRoomIdByExchangeId(Long exchangeId) { return Optional.empty(); }
         @Override public int countActiveRequestsByPostId(Long postId) { return 0; }
+        @Override public List<ChatRoom> findAllByPostIdIn(java.util.Collection<Long> postIds) { return List.of(); }
     }
 
     private static class FakeChatMessageRepository implements ChatMessageRepository {

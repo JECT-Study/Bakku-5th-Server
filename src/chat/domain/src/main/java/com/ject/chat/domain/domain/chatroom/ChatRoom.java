@@ -124,6 +124,18 @@ public class ChatRoom {
         return new ChatRoom(id, exchangeId, postId, requesterId, updated, createdAt, updatedAt);
     }
 
+    /**
+     * 요청 참여자만 퇴장시킨 새 방을 반환한다. 참여 이력 없음은 CHAT_002, 이미 나감은 CHAT_008 (CH-7, #183)
+     */
+    public ChatRoom leaveParticipant(Long memberId, Instant leftAt) {
+        ChatParticipant target = participantHistoryOf(memberId);
+        ChatParticipant left = target.leave(leftAt);
+        List<ChatParticipant> updated = participants.stream()
+                .map(participant -> participant.getMemberId().equals(memberId) ? left : participant)
+                .toList();
+        return new ChatRoom(id, exchangeId, postId, requesterId, updated, createdAt, updatedAt);
+    }
+
     private static void validateRequiredIds(Long exchangeId, Long postId, Long requesterId, Long ownerId) {
         if (exchangeId == null || postId == null || requesterId == null || ownerId == null) {
             throw new IllegalArgumentException("채팅방 생성에는 교환·게시글·요청자·게시자 ID가 모두 필요합니다.");

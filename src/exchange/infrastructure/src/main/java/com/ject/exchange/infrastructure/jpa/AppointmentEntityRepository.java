@@ -120,4 +120,14 @@ public interface AppointmentEntityRepository extends JpaRepository<AppointmentEn
             """)
     List<Long> findIdsByMemberIdAndStatuses(@Param("memberId") Long memberId,
                                             @Param("statuses") Collection<AppointmentStatus> statuses);
+
+    // CH-7(#183): 나가기 재판정 전 최신 CONFIRMED 약속 ID만 스칼라로 읽어 영속성 컨텍스트에 올리지 않는다
+    @Query("""
+            select a.id
+            from AppointmentEntity a
+            where a.exchangeId = :exchangeId
+              and a.status = :status
+            """)
+    Optional<Long> findIdByExchangeIdAndStatus(@Param("exchangeId") Long exchangeId,
+                                               @Param("status") AppointmentStatus status);
 }

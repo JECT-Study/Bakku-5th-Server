@@ -472,6 +472,29 @@ public class Appointment {
     }
 
     /**
+     * 질문 후 나가기로 교환하지 못한 채 완료 처리. 참여자 검증 · CONFIRMED · 질문 개시 시각 이상 · 양쪽 무응답을
+     * 검증하고 응답 추가 없이 COMPLETED로 바꾼다 (CH-7, spec 결정 D-2, #183)
+     */
+    public Appointment completeByChatRoomLeave(Long leavingMemberId, Instant now) {
+        if (!proposerUserId.equals(leavingMemberId) && !receiverUserId.equals(leavingMemberId)) {
+            throw new ExchangeException(ExchangeErrorCode.NOT_EXCHANGE_PARTICIPANT);
+        }
+        if (status != AppointmentStatus.CONFIRMED) {
+            throw new ExchangeException(ExchangeErrorCode.INVALID_APPOINTMENT_STATUS);
+        }
+        Instant opensAt = confirmationOpensAt();
+        if (opensAt == null || now.isBefore(opensAt)) {
+            throw new ExchangeException(ExchangeErrorCode.CONFIRMATION_NOT_OPEN);
+        }
+        if (!confirmationReplies.isEmpty()) {
+            throw new ExchangeException(ExchangeErrorCode.CONFIRMATION_ALREADY_ANSWERED);
+        }
+        return new Appointment(id, exchangeId, proposerUserId, receiverUserId, AppointmentStatus.COMPLETED,
+                time, place, itemIds, expiresAt, proposerReminderOffsetMinutes, receiverReminderOffsetMinutes,
+                confirmedAt, now, confirmationReplies, createdAt, updatedAt, canceledByUserId, cancelImminent);
+    }
+
+    /**
      * 조회자의 약속 전 알림(분). 참여자가 아니면 null
      */
     public Integer reminderOffsetMinutesOf(Long userId) {

@@ -56,6 +56,15 @@ class FakeAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
+    public Optional<Long> findConfirmedIdByExchangeId(Long exchangeId) {
+        return store.values().stream()
+                .filter(appointment -> appointment.getExchangeId().equals(exchangeId))
+                .filter(appointment -> appointment.getStatus() == AppointmentStatus.CONFIRMED)
+                .map(Appointment::getId)
+                .findFirst();
+    }
+
+    @Override
     public boolean existsPendingProposalOnPost(Long postId, Long excludedExchangeId) {
         return store.values().stream()
                 .filter(appointment -> !appointment.getExchangeId().equals(excludedExchangeId))

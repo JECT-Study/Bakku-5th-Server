@@ -1,5 +1,7 @@
 package com.ject.chat.domain.domain.chatroom;
 
+import com.ject.chat.domain.exception.ChatErrorCode;
+import com.ject.chat.domain.exception.ChatException;
 import lombok.Getter;
 
 import java.time.Instant;
@@ -82,6 +84,17 @@ public class ChatParticipant {
             return this;
         }
         return new ChatParticipant(id, chatRoomId, memberId, role, leftAt, enabled, lastReadMessageId, createdAt,
+                updatedAt);
+    }
+
+    /**
+     * 채팅방 나가기. 이미 나갔으면 CHAT_008, 성공하면 알림을 끄고 읽음 위치는 보존한다 (CH-7, #183)
+     */
+    public ChatParticipant leave(Instant leftAt) {
+        if (hasLeft()) {
+            throw new ChatException(ChatErrorCode.ALREADY_LEFT);
+        }
+        return new ChatParticipant(id, chatRoomId, memberId, role, leftAt, false, lastReadMessageId, createdAt,
                 updatedAt);
     }
 }
