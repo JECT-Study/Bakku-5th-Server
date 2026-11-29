@@ -4,6 +4,10 @@ import com.ject.chat.application.command.ChatRoomCommand;
 import com.ject.chat.application.dto.ChatRoomLink;
 import com.ject.chat.application.dto.ChatRoomLinkStatus;
 import com.ject.chat.domain.domain.chatroom.ChatRoom;
+import com.ject.chat.domain.domain.message.CardContent;
+import com.ject.chat.domain.domain.message.CardType;
+import com.ject.chat.domain.domain.message.ChatMessage;
+import com.ject.chat.domain.repository.ChatMessageRepository;
 import com.ject.chat.domain.repository.ChatRoomLockRepository;
 import com.ject.chat.domain.repository.ChatRoomRepository;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +22,7 @@ public class ChatRoomCommandService implements ChatRoomCommand {
 
     private final ChatRoomRepository chatRoomRepository;
     private final ChatRoomLockRepository chatRoomLockRepository;
+    private final ChatMessageRepository chatMessageRepository;
 
     @Override
     @Transactional
@@ -38,6 +43,15 @@ public class ChatRoomCommandService implements ChatRoomCommand {
     @Transactional
     public Long create(Long exchangeId, Long postId, Long requesterId, Long ownerId) {
         ChatRoom chatRoom = ChatRoom.create(exchangeId, postId, requesterId, ownerId);
-        return chatRoomRepository.save(chatRoom).getId();
+        ChatRoom savedRoom = chatRoomRepository.save(chatRoom);
+        ChatMessage savedCard = saveInitialCard(savedRoom.getId(), exchangeId);
+        ChatRoom roomWithReadPosition = savedRoom.withAdvancedReadPosition(requesterId, savedCard.getId());
+        chatRoomRepository.save(roomWithReadPosition);
+        return savedRoom.getId();
+    }
+
+    private ChatMessage saveInitialCard(Long chatRoomId, Long exchangeId) {
+        ChatMessage card = ChatMessage.createCard(chatRoomId, new CardContent(CardType.EXCHANGE_ITEMS, exchangeId));
+        return chatMessageRepository.save(card);
     }
 }
