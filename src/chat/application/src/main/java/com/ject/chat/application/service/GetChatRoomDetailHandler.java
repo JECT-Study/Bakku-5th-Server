@@ -4,7 +4,6 @@ import com.ject.chat.application.dto.ChatAppointmentState;
 import com.ject.chat.application.dto.ChatExchangeState;
 import com.ject.chat.application.dto.ChatInputDisabledReason;
 import com.ject.chat.application.dto.ChatMemberInfo;
-import com.ject.chat.application.dto.ChatMemberRestriction;
 import com.ject.chat.application.dto.ChatRoomAccessStatus;
 import com.ject.chat.application.dto.ChatRoomDetailResult;
 import com.ject.chat.application.dto.ChatRoomLeaveImpact;
@@ -29,6 +28,7 @@ public class GetChatRoomDetailHandler implements QueryHandler<GetChatRoomDetailQ
     private final ChatRoomRepository chatRoomRepository;
     private final ChatMemberPort chatMemberPort;
     private final ChatExchangePort chatExchangePort;
+    private final ChatRoomMessageAccessPolicy chatRoomMessageAccessPolicy;
 
     @Override
     @Transactional(readOnly = true)
@@ -39,13 +39,12 @@ public class GetChatRoomDetailHandler implements QueryHandler<GetChatRoomDetailQ
         ChatParticipant counterpart = chatRoom.counterpartOf(query.viewerId());
 
         ChatMemberInfo counterpartInfo = chatMemberPort.getSummary(counterpart.getMemberId());
-        boolean blocked = chatMemberPort.isBlocked(viewer.getMemberId(), counterpart.getMemberId());
-        boolean counterpartRestricted = chatMemberPort.getRestriction(counterpart.getMemberId()).restricted();
-        boolean viewerRestricted = chatMemberPort.getRestriction(viewer.getMemberId()).restricted();
         ChatExchangeState exchangeState = chatExchangePort.getExchangeState(chatRoom.getExchangeId(), query.viewerId());
 
-        ChatInputDisabledReason reason = resolveInputDisabledReason(blocked, counterpartInfo.withdrawn(),
-                counterpartRestricted, viewerRestricted, counterpart.hasLeft(), exchangeState.otherExchangeCompleted());
+        // #169 상세와 CH-4 전송이 같은 접근 정책 Bean을 재사용해 판정이 어긋나지 않게 한다. 다른 상대와 교환
+        // 완료는 이 정책에 없어 채팅 입력을 막지 않는다
+        ChatInputDisabledReason reason = chatRoomMessageAccessPolicy
+                .evaluate(viewer.getMemberId(), counterpart.getMemberId(), counterpart.hasLeft());
         ChatRoomAccessStatus status = reason == null ? ChatRoomAccessStatus.OPEN : ChatRoomAccessStatus.READ_ONLY;
 
         CounterpartDetail counterpartDetail = new CounterpartDetail(counterpartInfo.userId(), counterpartInfo.nickname(),
@@ -61,34 +60,6 @@ public class GetChatRoomDetailHandler implements QueryHandler<GetChatRoomDetailQ
                 leaveImpactOf(exchangeState.appointmentState()),
                 viewer.getLastReadMessageId()
         );
-    }
-
-    /**
-     * 승인된 우선순위(BLOCKED → COUNTERPART_WITHDRAWN → COUNTERPART_RESTRICTED → MEMBER_RESTRICTED →
-     * COUNTERPART_LEFT → OTHER_EXCHANGE_COMPLETED)로 사유를 하나만 고른다. 겹치는 사유가 없으면 null
-     */
-    private static ChatInputDisabledReason resolveInputDisabledReason(boolean blocked, boolean counterpartWithdrawn,
-            boolean counterpartRestricted, boolean viewerRestricted, boolean counterpartLeft,
-            boolean otherExchangeCompleted) {
-        if (blocked) {
-            return ChatInputDisabledReason.BLOCKED;
-        }
-        if (counterpartWithdrawn) {
-            return ChatInputDisabledReason.COUNTERPART_WITHDRAWN;
-        }
-        if (counterpartRestricted) {
-            return ChatInputDisabledReason.COUNTERPART_RESTRICTED;
-        }
-        if (viewerRestricted) {
-            return ChatInputDisabledReason.MEMBER_RESTRICTED;
-        }
-        if (counterpartLeft) {
-            return ChatInputDisabledReason.COUNTERPART_LEFT;
-        }
-        if (otherExchangeCompleted) {
-            return ChatInputDisabledReason.OTHER_EXCHANGE_COMPLETED;
-        }
-        return null;
     }
 
     private static ChatRoomLeaveImpact leaveImpactOf(ChatAppointmentState appointmentState) {

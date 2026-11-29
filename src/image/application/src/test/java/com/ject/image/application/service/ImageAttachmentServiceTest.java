@@ -105,4 +105,63 @@ class ImageAttachmentServiceTest {
 
         assertEquals(Set.of("post/11/" + A, "post/tmp/3/" + A, "chat/10/" + A), storage.keys());
     }
+
+    @Test
+    @DisplayName("여러 이미지 복사 중 실패하면 이번 호출에서 먼저 만든 정식 객체를 보상 삭제한다")
+    void finalizeImages_partialCopyFailure_discardsAlreadyCopiedObjects() {
+        FailingCopyImageStorage failingStorage = new FailingCopyImageStorage(2);
+        failingStorage.put("chat/tmp/3/" + A, ImageBytes.JPEG, "image/jpeg");
+        failingStorage.put("chat/tmp/3/" + B, ImageBytes.PNG, "image/png");
+        ImageAttachmentService failingService = new ImageAttachmentService(failingStorage);
+
+        assertThrows(IllegalStateException.class, () -> failingService.finalizeImages(
+                "CHAT", 3L, 10L, List.of("chat/tmp/3/" + A, "chat/tmp/3/" + B)));
+
+        assertEquals(Set.of("chat/tmp/3/" + A, "chat/tmp/3/" + B), failingStorage.keys());
+    }
+
+    @Test
+    @DisplayName("부분 복사 보상 삭제 실패는 원래 복사 예외의 suppressed로 남긴다")
+    void finalizeImages_compensationFailure_isSuppressedOnCopyFailure() {
+        FailingCopyImageStorage failingStorage = new FailingCopyImageStorage(2);
+        failingStorage.failDelete = true;
+        failingStorage.put("chat/tmp/3/" + A, ImageBytes.JPEG, "image/jpeg");
+        failingStorage.put("chat/tmp/3/" + B, ImageBytes.PNG, "image/png");
+        ImageAttachmentService failingService = new ImageAttachmentService(failingStorage);
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> failingService.finalizeImages(
+                        "CHAT", 3L, 10L, List.of("chat/tmp/3/" + A, "chat/tmp/3/" + B)));
+
+        assertEquals("복사 실패", exception.getMessage());
+        assertEquals(1, exception.getSuppressed().length);
+        assertEquals("삭제 실패", exception.getSuppressed()[0].getMessage());
+    }
+
+    private static class FailingCopyImageStorage extends InMemoryImageStorage {
+        private final int failureOrder;
+        private int copyCount;
+        private boolean failDelete;
+
+        private FailingCopyImageStorage(int failureOrder) {
+            this.failureOrder = failureOrder;
+        }
+
+        @Override
+        public void copy(String fromKey, String toKey) {
+            copyCount++;
+            if (copyCount == failureOrder) {
+                throw new IllegalStateException("복사 실패");
+            }
+            super.copy(fromKey, toKey);
+        }
+
+        @Override
+        public void delete(String key) {
+            if (failDelete) {
+                throw new IllegalStateException("삭제 실패");
+            }
+            super.delete(key);
+        }
+    }
 }

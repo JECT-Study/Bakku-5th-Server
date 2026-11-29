@@ -65,6 +65,7 @@ class PostChatRoomQueryServiceTest {
 
         @Override public ChatRoom save(ChatRoom chatRoom) { rooms.add(chatRoom); return chatRoom; }
         @Override public Optional<ChatRoom> findById(Long id) { return rooms.stream().filter(r -> r.getId().equals(id)).findFirst(); }
+        @Override public Optional<ChatRoom> findByIdForUpdate(Long id) { return findById(id); }
         @Override public Optional<ChatRoom> findByPostIdAndRequesterId(Long postId, Long requesterId) {
             return rooms.stream().filter(r -> r.getPostId().equals(postId) && r.getRequesterId().equals(requesterId)).findFirst();
         }

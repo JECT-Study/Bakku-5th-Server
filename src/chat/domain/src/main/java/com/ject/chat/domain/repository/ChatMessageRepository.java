@@ -3,10 +3,25 @@ package com.ject.chat.domain.repository;
 import com.ject.chat.domain.domain.message.ChatMessage;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface ChatMessageRepository {
 
+    /**
+     * (senderUserId, clientMessageId) 조합을 다른 트랜잭션이 먼저 저장했으면 구현체가 유일성 제약 위반을
+     * 그 경합 신호가 되는 예외로 알린다
+     */
     ChatMessage save(ChatMessage chatMessage);
+
+    /**
+     * 메시지 ID로 단건 조회한다
+     */
+    Optional<ChatMessage> findById(Long id);
+
+    /**
+     * 멱등 key(발신자 · clientMessageId) 조합으로 기존 메시지를 찾는다 (CH-4 멱등 판정)
+     */
+    Optional<ChatMessage> findBySenderUserIdAndClientMessageId(Long senderUserId, String clientMessageId);
 
     /**
      * 과거 조회. beforeMessageId보다 작은 메시지를 id 내림차순으로 limit개 조회한다. beforeMessageId가 없으면 처음부터

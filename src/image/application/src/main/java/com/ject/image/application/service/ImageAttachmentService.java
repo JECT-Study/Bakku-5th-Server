@@ -28,16 +28,37 @@ public class ImageAttachmentService implements ImageAttachment {
         }
 
         List<String> finalKeys = new ArrayList<>();
-        for (ImageKey key : parsed) {
-            if (key.isTmp()) {
-                ImageKey finalKey = key.toFinal(targetId);
-                imageStorage.copy(key.value(), finalKey.value());
-                finalKeys.add(finalKey.value());
-            } else {
-                finalKeys.add(key.value());
+        List<String> copiedFinalKeys = new ArrayList<>();
+        try {
+            for (ImageKey key : parsed) {
+                if (key.isTmp()) {
+                    ImageKey finalKey = key.toFinal(targetId);
+                    imageStorage.copy(key.value(), finalKey.value());
+                    copiedFinalKeys.add(finalKey.value());
+                    finalKeys.add(finalKey.value());
+                } else {
+                    finalKeys.add(key.value());
+                }
             }
+        } catch (RuntimeException copyFailure) {
+            discardCopiedInReverse(copiedFinalKeys, copyFailure);
+            throw copyFailure;
         }
         return finalKeys;
+    }
+
+    /**
+     * 복사 중 실패하면 이번 호출에서 이미 만든 정식 객체를 역순으로 지운다. 삭제 실패는 원래 예외에 suppressed로 남겨
+     * 성공으로 숨기지 않는다
+     */
+    private void discardCopiedInReverse(List<String> copiedFinalKeys, RuntimeException copyFailure) {
+        for (int i = copiedFinalKeys.size() - 1; i >= 0; i--) {
+            try {
+                imageStorage.delete(copiedFinalKeys.get(i));
+            } catch (RuntimeException deleteFailure) {
+                copyFailure.addSuppressed(deleteFailure);
+            }
+        }
     }
 
     @Override

@@ -36,9 +36,11 @@ public interface ChatMessageApi {
             @Parameter(description = "이 메시지 ID 이후만 조회. cursor와 함께 쓸 수 없음")
             @RequestParam(value = "after", required = false) @Min(1) Long after);
 
-    @Operation(summary = "CH-4 메시지 보내기", description = "텍스트 · 사진 · 장소를 보냅니다. 시스템 · 카드 메시지는 서버만 만들 수 있습니다. 보낸 메시지는 WebSocket MESSAGE_CREATED로 상대와 나 모두에게 전달되고, 내 읽음 위치도 이 메시지로 갱신됩니다.")
+    @Operation(summary = "CH-4 메시지 보내기", description = "텍스트 · 사진을 보냅니다. 시스템 · 카드 메시지는 서버만 만들 수 있습니다. 같은 clientMessageId로 다시 보내면 새로 저장하지 않고 기존 메시지를 그대로 반환합니다(멱등). 신규 전송에 한해 내 읽음 위치가 이 메시지로 갱신됩니다.")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    ApiResponse<MessageResponse> sendMessage(@PathVariable("chatRoomId") Long chatRoomId,
-                                             @Valid @RequestBody SendMessageRequest request);
+    ApiResponse<MessageResponse> sendMessage(
+            @Parameter(hidden = true) @LoginMember Long memberId,
+            @PathVariable("chatRoomId") Long chatRoomId,
+            @Valid @RequestBody SendMessageRequest request);
 }

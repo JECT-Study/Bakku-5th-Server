@@ -6,6 +6,8 @@ dependencies {
     implementation project(':user-application')
     // 다른 교환 완료 · 약속 상태를 exchange 계약(ChatRoomExchangeQuery)으로 조회한다
     implementation project(':exchange-application')
+    // CHAT 임시 이미지 key 확정 · 해제를 image 계약(ImageAttachment)으로 호출한다
+    implementation project(':image-application')
 
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 

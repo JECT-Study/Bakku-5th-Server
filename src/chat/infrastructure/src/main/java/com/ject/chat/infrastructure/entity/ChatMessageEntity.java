@@ -65,13 +65,16 @@ public class ChatMessageEntity extends BaseEntity {
     @Column(name = "client_message_id", length = 36)
     private String clientMessageId;
 
+    @Column(name = "request_fingerprint", length = 64)
+    private String requestFingerprint;
+
     protected ChatMessageEntity() {}
 
     @Builder
     public ChatMessageEntity(Long id, Long chatRoomId, Long senderUserId, ChatMessageType type, String textContent,
                               Boolean externalTradeDetected, SystemMessageCode systemCode, String systemText,
                               SystemLinkType systemLinkType, Long systemLinkId, CardType cardType, Long cardTargetId,
-                              String clientMessageId) {
+                              String clientMessageId, String requestFingerprint) {
         this.id = id;
         this.chatRoomId = chatRoomId;
         this.senderUserId = senderUserId;
@@ -85,5 +88,6 @@ public class ChatMessageEntity extends BaseEntity {
         this.cardType = cardType;
         this.cardTargetId = cardTargetId;
         this.clientMessageId = clientMessageId;
+        this.requestFingerprint = requestFingerprint;
     }
 }
