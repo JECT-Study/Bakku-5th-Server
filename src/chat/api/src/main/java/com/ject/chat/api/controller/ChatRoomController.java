@@ -17,7 +17,9 @@ import com.ject.chat.api.dto.response.LastMessageResponse;
 import com.ject.chat.api.dto.response.LeaveChatRoomResponse;
 import com.ject.chat.api.dto.response.ReadMessagesResponse;
 import com.ject.chat.application.dto.ChatRoomDetailResult;
+import com.ject.chat.application.dto.ReadMessagesResult;
 import com.ject.chat.application.dto.query.GetChatRoomDetailQuery;
+import com.ject.common.core.cqrs.command.CommandBus;
 import com.ject.common.core.cqrs.query.QueryBus;
 import com.ject.common.web.response.ApiResponse;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +38,7 @@ import static com.ject.chat.api.controller.ChatStubData.at;
 public class ChatRoomController implements ChatRoomApi {
 
     private final QueryBus queryBus;
+    private final CommandBus commandBus;
 
     @Override
     public ApiResponse<CursorPageResponse<ChatRoomSummaryResponse>> getChatRooms(String cursor, Integer size) {
@@ -71,8 +74,10 @@ public class ChatRoomController implements ChatRoomApi {
     }
 
     @Override
-    public ApiResponse<ReadMessagesResponse> readMessages(Long chatRoomId, ReadMessagesRequest request) {
-        return ApiResponse.success(new ReadMessagesResponse(chatRoomId, request.lastReadMessageId(), 0));
+    public ApiResponse<ReadMessagesResponse> readMessages(Long memberId, Long chatRoomId,
+                                                           ReadMessagesRequest request) {
+        ReadMessagesResult result = commandBus.send(request.toCommand(chatRoomId, memberId));
+        return ApiResponse.success(ReadMessagesResponse.from(result));
     }
 
     @Override

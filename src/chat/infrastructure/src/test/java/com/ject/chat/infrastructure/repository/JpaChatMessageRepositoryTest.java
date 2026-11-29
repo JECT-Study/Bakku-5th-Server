@@ -15,6 +15,7 @@ import com.ject.common.jpa.JpaAuditingConfig;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
@@ -102,5 +103,33 @@ class JpaChatMessageRepositoryTest extends ChatPostgresTest {
             entityManager.flush();
         });
         assertInstanceOf(DataIntegrityViolationException.class, exception.getCause());
+    }
+
+    @Test
+    @Tag("175-chat-message-read")
+    @Tag("AC:175-chat-message-read:AC-4")
+    @DisplayName("안 읽은 수는 저장 위치 이후의 상대와 서버 메시지만 해당 방에서 집계한다")
+    void countUnreadMessages_countsCounterpartAndServerMessagesOnlyAfterStoredPosition() {
+        ChatMessage readPosition = messageRepository.save(ChatMessage.createText(roomId, 4000L, "read-position",
+                new TextContent("여기까지 읽음", false)));
+        messageRepository.save(ChatMessage.createText(roomId, 4000L, "counterpart-text",
+                new TextContent("상대 메시지", false)));
+        messageRepository.save(ChatMessage.createImage(roomId, 4000L, "counterpart-image",
+                new ImageContent(List.of("chat/5/a.jpg"))));
+        messageRepository.save(ChatMessage.createText(roomId, 3000L, "my-text",
+                new TextContent("내 메시지", false)));
+        messageRepository.save(ChatMessage.createSystem(roomId,
+                new SystemContent(SystemMessageCode.ATTACHED_POST_UPDATED, "수정했어요", null, null)));
+        ChatMessage latest = messageRepository.save(ChatMessage.createCard(roomId,
+                new CardContent(CardType.APPOINTMENT_PROPOSAL, 30L)));
+
+        Long otherRoomId = roomRepository.save(ChatRoom.create(1001L, 2001L, 3001L, 4001L)).getId();
+        messageRepository.save(ChatMessage.createText(otherRoomId, 4001L, "other-room",
+                new TextContent("다른 방 메시지", false)));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertEquals(4, messageRepository.countUnreadMessages(roomId, 3000L, readPosition.getId()));
+        assertEquals(0, messageRepository.countUnreadMessages(roomId, 3000L, latest.getId()));
     }
 }

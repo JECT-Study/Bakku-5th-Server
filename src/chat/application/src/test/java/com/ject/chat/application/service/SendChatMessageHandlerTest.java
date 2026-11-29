@@ -338,6 +338,7 @@ class SendChatMessageHandlerTest {
         }
         @Override public List<ChatMessage> findAfter(Long chatRoomId, Long afterMessageId) { return List.of(); }
         @Override public boolean existsByIdAndChatRoomId(Long messageId, Long chatRoomId) { return false; }
+        @Override public int countUnreadMessages(Long chatRoomId, Long memberId, Long lastReadMessageId) { return 0; }
     }
 
     private static class FakeChatMessageImagePort implements ChatMessageImagePort {

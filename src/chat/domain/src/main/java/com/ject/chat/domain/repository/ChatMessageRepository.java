@@ -37,4 +37,9 @@ public interface ChatMessageRepository {
      * cursor·after 기준 메시지가 이 채팅방에 속하는지 확인한다
      */
     boolean existsByIdAndChatRoomId(Long messageId, Long chatRoomId);
+
+    /**
+     * CH-5 안 읽은 수 집계. lastReadMessageId보다 id가 크고, memberId가 보내지 않은 해당 방 메시지 수를 센다
+     */
+    int countUnreadMessages(Long chatRoomId, Long memberId, Long lastReadMessageId);
 }
