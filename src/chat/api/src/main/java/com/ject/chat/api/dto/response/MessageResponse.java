@@ -10,11 +10,13 @@ import com.ject.chat.application.dto.ChatMessageResult;
 import com.ject.chat.application.dto.ImageMessageContentResult;
 import com.ject.chat.application.dto.SystemMessageContentResult;
 import com.ject.chat.application.dto.TextMessageContentResult;
+import com.ject.common.web.image.ImageUrlResolver;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.List;
 
 @Schema(description = "메시지")
 public record MessageResponse(
@@ -33,7 +35,7 @@ public record MessageResponse(
         @Schema(description = "타입별 내용")
         MessageContent content,
 
-        @Schema(description = "보낸 쪽이 만든 ID. 시스템 · 카드 메시지는 null", example = "2f1c9a7e-5b1d-4c0e-9e8f-0a1b2c3d4e5f")
+        @Schema(description = "보낸 쪽이 만든 ID. 시스템 · 카드 메시지는 null", example = "01933f5e-7b2a-7000-8000-000000000001")
         String clientMessageId,
 
         @Schema(description = "보낸 시각", example = "2026-10-12T14:31:00+09:00")
@@ -43,22 +45,30 @@ public record MessageResponse(
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     public static MessageResponse from(ChatMessageResult result) {
+        return from(result, null);
+    }
+
+    /**
+     * IMAGE 내용의 key를 {@code imageUrlResolver}로 실제 URL로 바꿔 반환한다 (CH-4, D-5)
+     */
+    public static MessageResponse from(ChatMessageResult result, ImageUrlResolver imageUrlResolver) {
         return new MessageResponse(
                 result.messageId(),
                 result.chatRoomId(),
                 result.senderUserId(),
                 EnumMapper.map(result.type(), MessageType.class),
-                toContent(result.content()),
+                toContent(result.content(), imageUrlResolver),
                 result.clientMessageId(),
                 toSeoul(result.sentAt())
         );
     }
 
-    private static MessageContent toContent(ChatMessageContentResult content) {
+    private static MessageContent toContent(ChatMessageContentResult content, ImageUrlResolver imageUrlResolver) {
         return switch (content) {
             case TextMessageContentResult text ->
                     new TextMessageContent(text.text(), text.externalTradeDetected());
-            case ImageMessageContentResult image -> new ImageMessageContent(image.imageUrls());
+            case ImageMessageContentResult image ->
+                    new ImageMessageContent(resolveImageUrls(image.imageUrls(), imageUrlResolver));
             case SystemMessageContentResult system -> new SystemMessageContent(
                     EnumMapper.map(system.code(), SystemMessageCode.class),
                     system.text(),
@@ -67,6 +77,13 @@ public record MessageResponse(
             case CardMessageContentResult card -> new CardMessageContent(
                     EnumMapper.map(card.cardType(), CardType.class), card.targetId());
         };
+    }
+
+    private static List<String> resolveImageUrls(List<String> imageKeysOrUrls, ImageUrlResolver imageUrlResolver) {
+        if (imageUrlResolver == null) {
+            return imageKeysOrUrls;
+        }
+        return imageKeysOrUrls.stream().map(imageUrlResolver::resolve).toList();
     }
 
     private static OffsetDateTime toSeoul(Instant instant) {

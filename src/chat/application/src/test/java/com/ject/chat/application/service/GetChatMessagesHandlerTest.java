@@ -133,6 +133,7 @@ class GetChatMessagesHandlerTest {
         ChatRoom room;
         @Override public ChatRoom save(ChatRoom chatRoom) { return chatRoom; }
         @Override public Optional<ChatRoom> findById(Long id) { return Optional.ofNullable(room); }
+        @Override public Optional<ChatRoom> findByIdForUpdate(Long id) { return Optional.ofNullable(room); }
         @Override public Optional<ChatRoom> findByPostIdAndRequesterId(Long postId, Long requesterId) { return Optional.empty(); }
         @Override public Optional<Long> findChatRoomIdByExchangeId(Long exchangeId) { return Optional.empty(); }
         @Override public int countActiveRequestsByPostId(Long postId) { return 0; }
@@ -142,6 +143,14 @@ class GetChatMessagesHandlerTest {
         final List<ChatMessage> messages = new ArrayList<>();
         int requestedLimit;
         @Override public ChatMessage save(ChatMessage message) { messages.add(message); return message; }
+        @Override public Optional<ChatMessage> findById(Long id) {
+            return messages.stream().filter(message -> message.getId().equals(id)).findFirst();
+        }
+        @Override public Optional<ChatMessage> findBySenderUserIdAndClientMessageId(Long senderUserId,
+                                                                                    String clientMessageId) {
+            return messages.stream().filter(message -> senderUserId.equals(message.getSenderUserId()))
+                    .filter(message -> clientMessageId.equals(message.getClientMessageId())).findFirst();
+        }
         @Override public List<ChatMessage> findRecent(Long roomId, Long before, int limit) {
             requestedLimit = limit;
             long boundary = before == null ? Long.MAX_VALUE : before;

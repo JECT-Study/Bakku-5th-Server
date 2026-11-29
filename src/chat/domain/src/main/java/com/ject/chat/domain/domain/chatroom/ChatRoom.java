@@ -87,6 +87,28 @@ public class ChatRoom {
                 .orElseThrow(() -> new ChatException(ChatErrorCode.NOT_CHAT_PARTICIPANT));
     }
 
+    /**
+     * 참여 이력 전체에서 찾는다. 이미 나간 참여자도 반환해 CH-4가 참여 이력 없음(CHAT_002)과 본인 퇴장(CHAT_008)을
+     * 구분하게 한다
+     */
+    public ChatParticipant participantHistoryOf(Long memberId) {
+        return participants.stream()
+                .filter(participant -> participant.getMemberId().equals(memberId))
+                .findFirst()
+                .orElseThrow(() -> new ChatException(ChatErrorCode.NOT_CHAT_PARTICIPANT));
+    }
+
+    /**
+     * 발신 참여자의 읽음 위치를 새로 저장된 메시지 ID로 전진시킨 새 방을 반환한다 (CH-4 신규 전송)
+     */
+    public ChatRoom withAdvancedReadPosition(Long senderUserId, Long messageId) {
+        List<ChatParticipant> updated = participants.stream()
+                .map(participant -> participant.getMemberId().equals(senderUserId)
+                        ? participant.withAdvancedReadPosition(messageId) : participant)
+                .toList();
+        return new ChatRoom(id, exchangeId, postId, requesterId, updated, createdAt, updatedAt);
+    }
+
     private static void validateRequiredIds(Long exchangeId, Long postId, Long requesterId, Long ownerId) {
         if (exchangeId == null || postId == null || requesterId == null || ownerId == null) {
             throw new IllegalArgumentException("채팅방 생성에는 교환·게시글·요청자·게시자 ID가 모두 필요합니다.");

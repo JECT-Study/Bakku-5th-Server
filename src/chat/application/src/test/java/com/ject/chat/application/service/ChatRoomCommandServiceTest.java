@@ -131,6 +131,11 @@ class ChatRoomCommandServiceTest {
         }
 
         @Override
+        public Optional<ChatRoom> findByIdForUpdate(Long id) {
+            return findById(id);
+        }
+
+        @Override
         public Optional<ChatRoom> findByPostIdAndRequesterId(Long postId, Long requesterId) {
             onFind.run();
             return store.values().stream()

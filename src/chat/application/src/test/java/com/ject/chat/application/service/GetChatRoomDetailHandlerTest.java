@@ -44,7 +44,8 @@ class GetChatRoomDetailHandlerTest {
 
     @BeforeEach
     void setUp() {
-        handler = new GetChatRoomDetailHandler(repository, memberPort, exchangePort);
+        handler = new GetChatRoomDetailHandler(repository, memberPort, exchangePort,
+                new ChatRoomMessageAccessPolicy(memberPort));
         repository.room = room(null, null, false, 117L);
     }
 
@@ -133,13 +134,14 @@ class GetChatRoomDetailHandlerTest {
     }
 
     @Test
-    @DisplayName("다른 상대와 교환 완료된 게시글이면 다른 교환 완료 사유로 읽기 전용이다")
-    void handle_otherExchangeCompleted_returnsOtherExchangeCompleted() {
+    @DisplayName("다른 상대와 교환 완료돼도 채팅 입력은 열린 상태다")
+    void handle_otherExchangeCompleted_keepsChatOpen() {
         exchangePort.state = new ChatExchangeState(true, ChatAppointmentState.NONE);
 
         ChatRoomDetailResult result = handler.handle(new GetChatRoomDetailQuery(ROOM_ID, VIEWER_ID));
 
-        assertEquals(ChatInputDisabledReason.OTHER_EXCHANGE_COMPLETED, result.inputDisabledReason());
+        assertEquals(ChatRoomAccessStatus.OPEN, result.status());
+        assertNull(result.inputDisabledReason());
     }
 
     @Test
@@ -165,6 +167,7 @@ class GetChatRoomDetailHandlerTest {
         ChatRoom room;
         @Override public ChatRoom save(ChatRoom chatRoom) { this.room = chatRoom; return chatRoom; }
         @Override public Optional<ChatRoom> findById(Long id) { return Optional.ofNullable(room); }
+        @Override public Optional<ChatRoom> findByIdForUpdate(Long id) { return Optional.ofNullable(room); }
         @Override public Optional<ChatRoom> findByPostIdAndRequesterId(Long postId, Long requesterId) { return Optional.empty(); }
         @Override public Optional<Long> findChatRoomIdByExchangeId(Long exchangeId) { return Optional.empty(); }
         @Override public int countActiveRequestsByPostId(Long postId) { return 0; }

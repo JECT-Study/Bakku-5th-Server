@@ -1,5 +1,6 @@
 package com.ject.chat.infrastructure.repository;
 
+import com.ject.chat.application.port.ChatMessageSaveConflictException;
 import com.ject.chat.domain.domain.message.ChatMessage;
 import com.ject.chat.domain.domain.message.ChatMessageType;
 import com.ject.chat.domain.repository.ChatMessageRepository;
@@ -9,17 +10,21 @@ import com.ject.chat.infrastructure.jpa.ChatMessageEntityRepository;
 import com.ject.chat.infrastructure.jpa.ChatMessageImageEntityRepository;
 import com.ject.chat.infrastructure.mapper.ChatMessageMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Repository
 @RequiredArgsConstructor
 public class JpaChatMessageRepository implements ChatMessageRepository {
+
+    private static final String SENDER_CLIENT_MESSAGE_UNIQUE_CONSTRAINT = "uq_chat_message_sender_client_message";
 
     private final ChatMessageEntityRepository chatMessageEntityRepository;
     private final ChatMessageImageEntityRepository chatMessageImageEntityRepository;
@@ -27,12 +32,43 @@ public class JpaChatMessageRepository implements ChatMessageRepository {
     @Override
     @Transactional
     public ChatMessage save(ChatMessage chatMessage) {
-        ChatMessageEntity savedMessage = chatMessageEntityRepository.save(ChatMessageMapper.toEntity(chatMessage));
+        ChatMessageEntity savedMessage;
+        try {
+            savedMessage = chatMessageEntityRepository.save(ChatMessageMapper.toEntity(chatMessage));
+        } catch (DataIntegrityViolationException e) {
+            if (isSenderClientMessageConflict(e)) {
+                throw new ChatMessageSaveConflictException(chatMessage.getSenderUserId(),
+                        chatMessage.getClientMessageId(), e);
+            }
+            throw e;
+        }
         List<ChatMessageImageEntity> images = ChatMessageMapper.toImageEntities(savedMessage, chatMessage);
         if (!images.isEmpty()) {
             chatMessageImageEntityRepository.saveAll(images);
         }
         return toDomain(savedMessage);
+    }
+
+    /**
+     * (sender_user_id, client_message_id) 유일성 제약 위반만 경합으로 구분한다. 다른 DB 제약 위반은 그대로
+     * 전파해 혼동하지 않는다
+     */
+    private static boolean isSenderClientMessageConflict(DataIntegrityViolationException e) {
+        Throwable cause = e.getMostSpecificCause();
+        return cause != null && String.valueOf(cause.getMessage()).contains(SENDER_CLIENT_MESSAGE_UNIQUE_CONSTRAINT);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ChatMessage> findById(Long id) {
+        return chatMessageEntityRepository.findById(id).map(this::toDomain);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ChatMessage> findBySenderUserIdAndClientMessageId(Long senderUserId, String clientMessageId) {
+        return chatMessageEntityRepository.findBySenderUserIdAndClientMessageId(senderUserId, clientMessageId)
+                .map(this::toDomain);
     }
 
     @Override

@@ -62,4 +62,15 @@ public class ChatParticipant {
     public boolean hasLeft() {
         return leftAt != null;
     }
+
+    /**
+     * 현재 값보다 큰 메시지 ID로만 읽음 위치를 전진시킨 새 참여자를 반환한다 (CH-4 발신자 읽음 갱신)
+     */
+    public ChatParticipant withAdvancedReadPosition(Long messageId) {
+        if (lastReadMessageId != null && lastReadMessageId >= messageId) {
+            return this;
+        }
+        return new ChatParticipant(id, chatRoomId, memberId, role, leftAt, notificationEnabled, messageId, createdAt,
+                updatedAt);
+    }
 }

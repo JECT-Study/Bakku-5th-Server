@@ -39,6 +39,12 @@ public class JpaChatRoomRepository implements ChatRoomRepository {
 
     @Override
     @Transactional
+    public Optional<ChatRoom> findByIdForUpdate(Long id) {
+        return chatRoomEntityRepository.findWithLockById(id).map(this::toDomain);
+    }
+
+    @Override
+    @Transactional
     public Optional<ChatRoom> findByPostIdAndRequesterId(Long postId, Long requesterId) {
         return chatRoomEntityRepository.findByPostIdAndRequesterId(postId, requesterId).map(this::toDomain);
     }

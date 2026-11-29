@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface ChatMessageEntityRepository extends JpaRepository<ChatMessageEntity, Long> {
 
@@ -23,4 +24,9 @@ public interface ChatMessageEntityRepository extends JpaRepository<ChatMessageEn
     List<ChatMessageEntity> findByChatRoomIdAndIdGreaterThanOrderByIdAsc(Long chatRoomId, Long after);
 
     boolean existsByIdAndChatRoomId(Long id, Long chatRoomId);
+
+    /**
+     * 멱등 key(발신자 · clientMessageId) 조합으로 기존 메시지를 찾는다 (CH-4 멱등 판정)
+     */
+    Optional<ChatMessageEntity> findBySenderUserIdAndClientMessageId(Long senderUserId, String clientMessageId);
 }

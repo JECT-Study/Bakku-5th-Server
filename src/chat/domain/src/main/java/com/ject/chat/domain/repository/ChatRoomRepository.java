@@ -11,6 +11,11 @@ public interface ChatRoomRepository {
     Optional<ChatRoom> findById(Long id);
 
     /**
+     * 행 잠금을 걸고 조회한다. CH-4 전송처럼 같은 방의 동시 Command를 직렬화할 때 먼저 호출한다
+     */
+    Optional<ChatRoom> findByIdForUpdate(Long id);
+
+    /**
      * 동일 게시글·동일 요청자가 만든 방을 찾는다. 나간 방도 포함한다
      */
     Optional<ChatRoom> findByPostIdAndRequesterId(Long postId, Long requesterId);

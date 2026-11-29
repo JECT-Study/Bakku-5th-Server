@@ -1,5 +1,6 @@
 package com.ject.chat.infrastructure.repository;
 
+import com.ject.chat.application.port.ChatMessageSaveConflictException;
 import com.ject.chat.domain.domain.chatroom.ChatRoom;
 import com.ject.chat.domain.domain.message.CardContent;
 import com.ject.chat.domain.domain.message.CardType;
@@ -17,11 +18,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 @Import({JpaChatRoomRepository.class, JpaChatMessageRepository.class, JpaAuditingConfig.class})
 class JpaChatMessageRepositoryTest extends ChatPostgresTest {
 
@@ -55,6 +58,8 @@ class JpaChatMessageRepositoryTest extends ChatPostgresTest {
                 restored.stream().map(ChatMessage::getId).toList());
         ImageContent imageContent = assertInstanceOf(ImageContent.class, restored.get(2).getContent());
         assertEquals(List.of("https://cdn/a", "https://cdn/b"), imageContent.imageUrls());
+        assertEquals(text.getRequestFingerprint(), restored.get(3).getRequestFingerprint());
+        assertEquals(image.getRequestFingerprint(), restored.get(2).getRequestFingerprint());
     }
 
     @Test
@@ -73,5 +78,29 @@ class JpaChatMessageRepositoryTest extends ChatPostgresTest {
                 .stream().map(ChatMessage::getId).toList());
         assertEquals(List.of(second.getId(), third.getId()), messageRepository.findAfter(roomId, first.getId())
                 .stream().map(ChatMessage::getId).toList());
+    }
+
+    @Test
+    @DisplayName("sender와 clientMessageId 조합은 유일하고 다른 sender의 같은 UUID는 허용한다")
+    void save_enforcesSenderClientMessageUniqueScope() {
+        String clientMessageId = "01933f5e-7b2a-7000-8000-000000000001";
+        ChatMessage first = messageRepository.save(ChatMessage.createText(roomId, 3000L, clientMessageId,
+                new TextContent("첫 메시지", false)));
+        entityManager.flush();
+
+        assertEquals(first.getId(), messageRepository.findBySenderUserIdAndClientMessageId(3000L, clientMessageId)
+                .orElseThrow().getId());
+        assertEquals(first.getId(), messageRepository.findById(first.getId()).orElseThrow().getId());
+
+        messageRepository.save(ChatMessage.createText(roomId, 4000L, clientMessageId,
+                new TextContent("다른 발신자", false)));
+        entityManager.flush();
+
+        ChatMessageSaveConflictException exception = assertThrows(ChatMessageSaveConflictException.class, () -> {
+            messageRepository.save(ChatMessage.createText(roomId, 3000L, clientMessageId,
+                    new TextContent("중복", false)));
+            entityManager.flush();
+        });
+        assertInstanceOf(DataIntegrityViolationException.class, exception.getCause());
     }
 }
