@@ -64,9 +64,10 @@ public interface ChatRoomApi {
                                                    @PathVariable("chatRoomId") Long chatRoomId,
                                                    @Valid @RequestBody ReadMessagesRequest request);
 
-    @Operation(summary = "CH-6 이 방 알림 끄기 · 켜기", description = "이 방의 채팅 알림만 끄고 켭니다. 약속 · 교환 확인 같은 시스템 알림도 끄는지는 미결입니다.")
+    @Operation(summary = "CH-6 이 방 알림 끄기 · 켜기", description = "운영 안내를 제외한 이 방의 푸시를 전부 끄고 켭니다. 앱 내 알림 목록 저장은 유지되고, 운영 안내 푸시는 알림을 꺼도 발송됩니다.")
     @PutMapping("/chat-rooms/{chatRoomId}/notification")
-    ApiResponse<ChatRoomResponse> updateNotification(@PathVariable("chatRoomId") Long chatRoomId,
+    ApiResponse<ChatRoomResponse> updateNotification(@Parameter(hidden = true) @LoginMember Long memberId,
+                                                     @PathVariable("chatRoomId") Long chatRoomId,
                                                      @Valid @RequestBody UpdateRoomNotificationRequest request);
 
     @Operation(summary = "CH-7 채팅방 나가기", description = "나간 방에는 다시 들어올 수 없습니다. FE는 CH-2의 leaveImpact로 확인 팝업을 고른 뒤 호출합니다.")

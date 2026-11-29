@@ -73,4 +73,15 @@ public class ChatParticipant {
         return new ChatParticipant(id, chatRoomId, memberId, role, leftAt, notificationEnabled, messageId, createdAt,
                 updatedAt);
     }
+
+    /**
+     * 이 방의 알림 설정을 바꾼 새 참여자를 반환한다. 다른 개인 방 상태는 보존한다 (CH-6)
+     */
+    public ChatParticipant withNotificationEnabled(boolean enabled) {
+        if (notificationEnabled == enabled) {
+            return this;
+        }
+        return new ChatParticipant(id, chatRoomId, memberId, role, leftAt, enabled, lastReadMessageId, createdAt,
+                updatedAt);
+    }
 }
