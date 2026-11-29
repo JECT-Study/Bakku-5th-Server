@@ -1,6 +1,8 @@
 package com.ject.chat.infrastructure.repository;
 
 import com.ject.chat.application.port.ChatMessageSaveConflictException;
+import com.ject.chat.application.service.ChatRoomCommandService;
+import com.ject.chat.domain.domain.chatroom.ChatParticipantRole;
 import com.ject.chat.domain.domain.chatroom.ChatRoom;
 import com.ject.chat.domain.domain.message.CardContent;
 import com.ject.chat.domain.domain.message.CardType;
@@ -25,6 +27,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 @Import({JpaChatRoomRepository.class, JpaChatMessageRepository.class, JpaAuditingConfig.class})
 class JpaChatMessageRepositoryTest extends ChatPostgresTest {
@@ -131,5 +134,34 @@ class JpaChatMessageRepositoryTest extends ChatPostgresTest {
 
         assertEquals(4, messageRepository.countUnreadMessages(roomId, 3000L, readPosition.getId()));
         assertEquals(0, messageRepository.countUnreadMessages(roomId, 3000L, latest.getId()));
+    }
+
+    @Test
+    @DisplayName("교환 요청 채팅방은 최초 제품 카드를 저장하고 요청자와 게시자의 읽음 상태를 다르게 시작한다")
+    void createExchangeRequestRoom_persistsInitialCardAndParticipantReadPositions() {
+        ChatRoomCommandService service = new ChatRoomCommandService(roomRepository, (postId, requesterId) -> { },
+                messageRepository);
+
+        Long createdRoomId = service.create(5000L, 6000L, 7000L, 8000L);
+        entityManager.flush();
+        entityManager.clear();
+
+        ChatRoom restoredRoom = roomRepository.findById(createdRoomId).orElseThrow();
+        ChatMessage cardMessage = messageRepository.findRecent(createdRoomId, null, 10).get(0);
+        CardContent cardContent = assertInstanceOf(CardContent.class, cardMessage.getContent());
+        assertEquals(CardType.EXCHANGE_ITEMS, cardContent.cardType());
+        assertEquals(5000L, cardContent.targetId());
+        assertNull(cardMessage.getSenderUserId());
+
+        Long requesterReadPosition = restoredRoom.getParticipants().stream()
+                .filter(participant -> participant.getRole() == ChatParticipantRole.REQUESTER)
+                .findFirst().orElseThrow().getLastReadMessageId();
+        Long ownerReadPosition = restoredRoom.getParticipants().stream()
+                .filter(participant -> participant.getRole() == ChatParticipantRole.OWNER)
+                .findFirst().orElseThrow().getLastReadMessageId();
+        assertEquals(cardMessage.getId(), requesterReadPosition);
+        assertNull(ownerReadPosition);
+        assertEquals(0, messageRepository.countUnreadMessages(createdRoomId, 7000L, requesterReadPosition));
+        assertEquals(1, messageRepository.countUnreadMessages(createdRoomId, 8000L, ownerReadPosition));
     }
 }

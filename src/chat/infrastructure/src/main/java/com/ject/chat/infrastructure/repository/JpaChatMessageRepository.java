@@ -96,8 +96,9 @@ public class JpaChatMessageRepository implements ChatMessageRepository {
     @Override
     @Transactional(readOnly = true)
     public int countUnreadMessages(Long chatRoomId, Long memberId, Long lastReadMessageId) {
+        Long normalizedLastReadMessageId = lastReadMessageId == null ? 0L : lastReadMessageId;
         return Math.toIntExact(
-                chatMessageEntityRepository.countUnreadMessages(chatRoomId, memberId, lastReadMessageId));
+                chatMessageEntityRepository.countUnreadMessages(chatRoomId, memberId, normalizedLastReadMessageId));
     }
 
     private ChatMessage toDomain(ChatMessageEntity entity) {
