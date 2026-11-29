@@ -3,6 +3,8 @@ package com.ject.chat.application.service;
 import com.ject.chat.application.dto.ChatAppointmentState;
 import com.ject.chat.application.dto.ChatExchangeState;
 import com.ject.chat.application.dto.ChatInputDisabledReason;
+import com.ject.chat.application.dto.ChatLeaveExchangeAction;
+import com.ject.chat.application.dto.ChatLeaveExchangeResult;
 import com.ject.chat.application.dto.ChatMemberInfo;
 import com.ject.chat.application.dto.ChatMemberRestriction;
 import com.ject.chat.application.dto.ChatRoomAccessStatus;
@@ -19,6 +21,7 @@ import com.ject.chat.domain.exception.ChatException;
 import com.ject.chat.domain.repository.ChatRoomRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -60,6 +63,19 @@ class GetChatRoomDetailHandlerTest {
                 () -> handler.handle(new GetChatRoomDetailQuery(ROOM_ID, VIEWER_ID)));
 
         assertEquals(ChatErrorCode.CHAT_ROOM_NOT_FOUND, exception.getErrorCode());
+    }
+
+    @Test
+    @Tag("183-chatroom-exit-exchange")
+    @Tag("AC:183-chatroom-exit-exchange:AC-11")
+    @DisplayName("나간 참여자가 채팅방 상세를 조회하면 CHAT_002")
+    void handle_leftViewer_throwsChat002() {
+        repository.room = room(NOW, null, false, 117L);
+
+        ChatException exception = assertThrows(ChatException.class,
+                () -> handler.handle(new GetChatRoomDetailQuery(ROOM_ID, VIEWER_ID)));
+
+        assertEquals(ChatErrorCode.NOT_CHAT_PARTICIPANT, exception.getErrorCode());
     }
 
     @Test
@@ -173,6 +189,7 @@ class GetChatRoomDetailHandlerTest {
         @Override public Optional<ChatRoom> findByPostIdAndRequesterId(Long postId, Long requesterId) { return Optional.empty(); }
         @Override public Optional<Long> findChatRoomIdByExchangeId(Long exchangeId) { return Optional.empty(); }
         @Override public int countActiveRequestsByPostId(Long postId) { return 0; }
+        @Override public List<ChatRoom> findAllByPostIdIn(Collection<Long> postIds) { return List.of(); }
     }
 
     private static class FakeChatMemberPort implements ChatMemberPort {
@@ -194,5 +211,8 @@ class GetChatRoomDetailHandlerTest {
     private static class FakeChatExchangePort implements ChatExchangePort {
         ChatExchangeState state = new ChatExchangeState(false, ChatAppointmentState.NONE);
         @Override public ChatExchangeState getExchangeState(Long exchangeId, Long viewerId) { return state; }
+        @Override public ChatLeaveExchangeResult leave(Long exchangeId, Long leavingMemberId) {
+            return new ChatLeaveExchangeResult(ChatLeaveExchangeAction.NONE, List.of());
+        }
     }
 }

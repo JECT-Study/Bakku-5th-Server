@@ -130,5 +130,6 @@ class UpdateRoomNotificationHandlerTest {
         }
         @Override public Optional<Long> findChatRoomIdByExchangeId(Long exchangeId) { return Optional.empty(); }
         @Override public int countActiveRequestsByPostId(Long postId) { return 0; }
+        @Override public List<ChatRoom> findAllByPostIdIn(java.util.Collection<Long> postIds) { return List.of(); }
     }
 }

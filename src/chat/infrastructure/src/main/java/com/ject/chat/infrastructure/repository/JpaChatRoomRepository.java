@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -58,6 +59,17 @@ public class JpaChatRoomRepository implements ChatRoomRepository {
     public int countActiveRequestsByPostId(Long postId) {
         return chatParticipantEntityRepository.countByChatRoomPostIdAndRoleAndLeftAtIsNull(
                 postId, ChatParticipantRole.REQUESTER);
+    }
+
+    @Override
+    @Transactional
+    public List<ChatRoom> findAllByPostIdIn(Collection<Long> postIds) {
+        if (postIds.isEmpty()) {
+            return List.of();
+        }
+        return chatRoomEntityRepository.findByPostIdIn(postIds).stream()
+                .map(this::toDomain)
+                .toList();
     }
 
     private ChatRoom toDomain(ChatRoomEntity entity) {

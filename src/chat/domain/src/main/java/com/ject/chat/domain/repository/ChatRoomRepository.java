@@ -2,6 +2,8 @@ package com.ject.chat.domain.repository;
 
 import com.ject.chat.domain.domain.chatroom.ChatRoom;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface ChatRoomRepository {
@@ -29,4 +31,9 @@ public interface ChatRoomRepository {
      * 게시글에서 요청자가 나가지 않은 방의 수를 센다
      */
     int countActiveRequestsByPostId(Long postId);
+
+    /**
+     * 완료된 게시글의 다른 채팅방 안내 대상을 조회한다 (CH-7, #183)
+     */
+    List<ChatRoom> findAllByPostIdIn(Collection<Long> postIds);
 }

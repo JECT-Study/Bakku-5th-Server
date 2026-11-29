@@ -234,6 +234,11 @@ class ChatRoomCommandServiceTest {
                     .filter(room -> room.getPostId().equals(postId) && room.isActiveForRequester()).count();
         }
 
+        @Override
+        public List<ChatRoom> findAllByPostIdIn(java.util.Collection<Long> postIds) {
+            return store.values().stream().filter(room -> postIds.contains(room.getPostId())).toList();
+        }
+
         void preload(ChatRoom chatRoom) {
             store.put(chatRoom.getId(), chatRoom);
         }

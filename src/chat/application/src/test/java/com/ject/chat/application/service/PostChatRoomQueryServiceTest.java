@@ -75,6 +75,9 @@ class PostChatRoomQueryServiceTest {
         @Override public int countActiveRequestsByPostId(Long postId) {
             return (int) rooms.stream().filter(r -> r.getPostId().equals(postId) && r.isActiveForRequester()).count();
         }
+        @Override public List<ChatRoom> findAllByPostIdIn(java.util.Collection<Long> postIds) {
+            return rooms.stream().filter(room -> postIds.contains(room.getPostId())).toList();
+        }
         void add(ChatRoom room) { rooms.add(room); }
     }
 }

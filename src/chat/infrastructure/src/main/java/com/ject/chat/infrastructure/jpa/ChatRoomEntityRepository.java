@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface ChatRoomEntityRepository extends JpaRepository<ChatRoomEntity, Long> {
@@ -15,6 +17,11 @@ public interface ChatRoomEntityRepository extends JpaRepository<ChatRoomEntity, 
      * 동일 게시글·동일 요청자가 만든 방을 찾는다. 나간 방도 포함한다
      */
     Optional<ChatRoomEntity> findByPostIdAndRequesterId(Long postId, Long requesterId);
+
+    /**
+     * 완료된 게시글의 다른 채팅방 안내 대상 조회 (CH-7, #183)
+     */
+    List<ChatRoomEntity> findByPostIdIn(Collection<Long> postIds);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from ChatRoomEntity r where r.id = :id")

@@ -78,6 +78,8 @@ class JpaChatRoomListReaderTest extends ChatPostgresTest {
     @Test
     @Tag("AC:179-chat-room-list:AC-7")
     @Tag("AC:179-chat-room-list:AC-8")
+    @Tag("183-chatroom-exit-exchange")
+    @Tag("AC:183-chatroom-exit-exchange:AC-11")
     @DisplayName("본인 퇴장과 차단 상대 방은 목록과 총 안 읽은 수에서 함께 제외한다")
     void findPageAndSumUnread_excludeViewerLeftAndBlockedRooms() {
         Long visibleRoom = insertRoom(21L, 401L, 211L);
@@ -106,6 +108,8 @@ class JpaChatRoomListReaderTest extends ChatPostgresTest {
     @Test
     @Tag("AC:179-chat-room-list:AC-2")
     @Tag("AC:179-chat-room-list:AC-10")
+    @Tag("183-chatroom-exit-exchange")
+    @Tag("AC:183-chatroom-exit-exchange:AC-11")
     @DisplayName("게시글별 받은 요청 목록은 조회 회원이 OWNER이고 요청자가 남은 방만 반환한다")
     void findPage_postReceivedCondition_excludesRequesterLeft() {
         Long activeRequestRoom = insertRoom(31L, 501L, 221L);

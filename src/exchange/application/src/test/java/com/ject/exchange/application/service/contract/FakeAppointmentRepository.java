@@ -50,6 +50,11 @@ class FakeAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
+    public Optional<Long> findConfirmedIdByExchangeId(Long exchangeId) {
+        throw new UnsupportedOperationException("조회 계약은 교환의 확정 약속 ID를 조회하지 않는다");
+    }
+
+    @Override
     public boolean existsPendingProposalOnPost(Long postId, Long excludedExchangeId) {
         throw new UnsupportedOperationException("조회 계약은 진행 중 제안을 판정하지 않는다");
     }

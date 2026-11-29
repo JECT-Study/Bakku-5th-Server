@@ -56,4 +56,10 @@ public interface AppointmentRepository {
      * 엔티티를 미리 영속성 컨텍스트에 올리지 않아 이후 findByIdForUpdate가 최신 상태를 읽게 한다
      */
     List<Long> findIdsByMemberIdAndStatuses(Long memberId, Collection<AppointmentStatus> statuses);
+
+    /**
+     * 교환의 현재 CONFIRMED 약속 ID만 스칼라로 조회한다. 글 잠금 전에 교환·약속을 영속성 컨텍스트에 올리지 않는다
+     * (CH-7, #183)
+     */
+    Optional<Long> findConfirmedIdByExchangeId(Long exchangeId);
 }
