@@ -12,7 +12,9 @@ import com.ject.chat.api.dto.response.ReadMessagesResponse;
 import com.ject.chat.application.dto.ChatRoomDetailResult;
 import com.ject.chat.application.dto.ChatRoomListPage;
 import com.ject.chat.application.dto.ChatRoomPage;
+import com.ject.chat.application.dto.LeaveChatRoomResult;
 import com.ject.chat.application.dto.ReadMessagesResult;
+import com.ject.chat.application.dto.command.LeaveChatRoomCommand;
 import com.ject.chat.application.dto.query.GetChatRoomDetailQuery;
 import com.ject.chat.application.dto.query.GetChatRoomsQuery;
 import com.ject.chat.application.dto.query.GetPostChatRoomsQuery;
@@ -90,7 +92,8 @@ public class ChatRoomController implements ChatRoomApi {
     }
 
     @Override
-    public ApiResponse<LeaveChatRoomResponse> leaveChatRoom(Long chatRoomId) {
-        return ApiResponse.success(new LeaveChatRoomResponse(chatRoomId, true, false));
+    public ApiResponse<LeaveChatRoomResponse> leaveChatRoom(Long memberId, Long chatRoomId) {
+        LeaveChatRoomResult result = commandBus.send(new LeaveChatRoomCommand(chatRoomId, memberId));
+        return ApiResponse.success(LeaveChatRoomResponse.from(result));
     }
 }

@@ -17,6 +17,8 @@ import com.ject.chat.application.dto.ChatRoomPage;
 import com.ject.chat.application.dto.ChatRoomPostSummary;
 import com.ject.chat.application.dto.ChatRoomSummaryResult;
 import com.ject.chat.application.dto.CounterpartDetail;
+import com.ject.chat.application.dto.LeaveChatRoomResult;
+import com.ject.chat.application.dto.command.LeaveChatRoomCommand;
 import com.ject.chat.application.dto.query.GetChatRoomDetailQuery;
 import com.ject.chat.application.dto.query.GetChatRoomsQuery;
 import com.ject.chat.application.dto.query.GetPostChatRoomsQuery;
@@ -24,6 +26,8 @@ import com.ject.chat.application.dto.command.ReadChatMessagesCommand;
 import com.ject.chat.application.dto.command.UpdateRoomNotificationCommand;
 import com.ject.common.core.cqrs.command.Command;
 import com.ject.common.core.cqrs.command.CommandBus;
+import com.ject.common.core.exception.DomainException;
+import com.ject.common.core.exception.ErrorCode;
 import com.ject.common.core.cqrs.query.Query;
 import com.ject.common.core.cqrs.query.QueryBus;
 import com.ject.common.web.auth.LoginMember;
@@ -41,6 +45,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -213,6 +218,90 @@ class ChatRoomControllerTest {
         }
     }
 
+    @Test
+    @Tag("185-chatroom-exit-api")
+    @Tag("AC:185-chatroom-exit-api:AC-1")
+    @Tag("AC:185-chatroom-exit-api:AC-2")
+    @Tag("AC:185-chatroom-exit-api:AC-5")
+    @Tag("AC:185-chatroom-exit-api:AC-8")
+    @DisplayName("CH-7 로그인 회원과 방 ID를 Command로 보내 일반 나가기 결과를 응답한다")
+    void leaveChatRoom_sendsAuthenticatedCommandAndMapsNormalResult() throws Exception {
+        commandBus.result = new LeaveChatRoomResult(5L, false, false);
+
+        mockMvc.perform(post("/api/v1/chat-rooms/5/leave")
+                        .requestAttr(LoginMember.ATTRIBUTE, 101L))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.chatRoomId").value(5))
+                .andExpect(jsonPath("$.data.appointmentCanceled").value(false))
+                .andExpect(jsonPath("$.data.penaltyApplied").value(false));
+
+        assertEquals(new LeaveChatRoomCommand(5L, 101L), commandBus.received);
+        assertEquals(1, commandBus.invocationCount);
+        assertNull(queryBus.received);
+    }
+
+    @Test
+    @Tag("185-chatroom-exit-api")
+    @Tag("AC:185-chatroom-exit-api:AC-3")
+    @DisplayName("CH-7 확정 약속이 취소되면 appointmentCanceled true를 응답한다")
+    void leaveChatRoom_mapsAppointmentCanceledResult() throws Exception {
+        commandBus.result = new LeaveChatRoomResult(5L, true, false);
+
+        mockMvc.perform(post("/api/v1/chat-rooms/5/leave")
+                        .requestAttr(LoginMember.ATTRIBUTE, 101L))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.chatRoomId").value(5))
+                .andExpect(jsonPath("$.data.appointmentCanceled").value(true))
+                .andExpect(jsonPath("$.data.penaltyApplied").value(false));
+    }
+
+    @Test
+    @Tag("185-chatroom-exit-api")
+    @Tag("AC:185-chatroom-exit-api:AC-4")
+    @DisplayName("CH-7 교환 완료 분기는 appointmentCanceled false로 성공 응답한다")
+    void leaveChatRoom_mapsExchangeCompletedResult() throws Exception {
+        commandBus.result = new LeaveChatRoomResult(5L, false, false);
+
+        mockMvc.perform(post("/api/v1/chat-rooms/5/leave")
+                        .requestAttr(LoginMember.ATTRIBUTE, 101L))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.chatRoomId").value(5))
+                .andExpect(jsonPath("$.data.appointmentCanceled").value(false))
+                .andExpect(jsonPath("$.data.penaltyApplied").value(false));
+    }
+
+    @Test
+    @Tag("185-chatroom-exit-api")
+    @Tag("AC:185-chatroom-exit-api:AC-6")
+    @DisplayName("CH-7 로그인 회원 ID가 없으면 AUTH_001이고 Command를 보내지 않는다")
+    void leaveChatRoom_withoutLoginMember_returnsAuth001() throws Exception {
+        mockMvc.perform(post("/api/v1/chat-rooms/5/leave"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH_001"));
+
+        assertNull(commandBus.received);
+        assertEquals(0, commandBus.invocationCount);
+    }
+
+    @Test
+    @Tag("185-chatroom-exit-api")
+    @Tag("AC:185-chatroom-exit-api:AC-7")
+    @DisplayName("CH-7 application 채팅 오류를 공통 오류 응답으로 전달한다")
+    void leaveChatRoom_propagatesApplicationChatErrors() throws Exception {
+        assertLeaveFailure(TestChatError.CHAT_ROOM_NOT_FOUND);
+        assertLeaveFailure(TestChatError.NOT_CHAT_PARTICIPANT);
+        assertLeaveFailure(TestChatError.ALREADY_LEFT);
+    }
+
+    private void assertLeaveFailure(TestChatError errorCode) throws Exception {
+        commandBus.failure = new TestDomainException(errorCode);
+
+        mockMvc.perform(post("/api/v1/chat-rooms/5/leave")
+                        .requestAttr(LoginMember.ATTRIBUTE, 101L))
+                .andExpect(status().is(errorCode.getStatus()))
+                .andExpect(jsonPath("$.code").value(errorCode.getCode()));
+    }
+
     private static ChatRoomSummaryResult summary() {
         return new ChatRoomSummaryResult(
                 5L,
@@ -245,12 +334,53 @@ class ChatRoomControllerTest {
     private static class FakeCommandBus implements CommandBus {
         Command<?> received;
         Object result = new ReadMessagesResult(5L, 119L, 0);
+        RuntimeException failure;
+        int invocationCount;
 
         @Override
         @SuppressWarnings("unchecked")
         public <R> R send(Command<R> command) {
             received = command;
+            invocationCount++;
+            if (failure != null) {
+                throw failure;
+            }
             return (R) result;
+        }
+    }
+
+    private static class TestDomainException extends DomainException {
+        TestDomainException(ErrorCode errorCode) {
+            super(errorCode);
+        }
+    }
+
+    private enum TestChatError implements ErrorCode {
+        CHAT_ROOM_NOT_FOUND("CHAT_001", 404),
+        NOT_CHAT_PARTICIPANT("CHAT_002", 403),
+        ALREADY_LEFT("CHAT_008", 409);
+
+        private final String code;
+        private final int status;
+
+        TestChatError(String code, int status) {
+            this.code = code;
+            this.status = status;
+        }
+
+        @Override
+        public String getCode() {
+            return code;
+        }
+
+        @Override
+        public String getMessage() {
+            return code;
+        }
+
+        @Override
+        public int getStatus() {
+            return status;
         }
     }
 }
