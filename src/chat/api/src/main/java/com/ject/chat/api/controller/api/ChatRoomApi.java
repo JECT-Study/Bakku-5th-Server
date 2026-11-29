@@ -70,7 +70,8 @@ public interface ChatRoomApi {
                                                      @PathVariable("chatRoomId") Long chatRoomId,
                                                      @Valid @RequestBody UpdateRoomNotificationRequest request);
 
-    @Operation(summary = "CH-7 채팅방 나가기", description = "나간 방에는 다시 들어올 수 없습니다. FE는 CH-2의 leaveImpact로 확인 팝업을 고른 뒤 호출합니다.")
+    @Operation(summary = "CH-7 채팅방 나가기", description = "나간 방에는 다시 들어올 수 없습니다. FE는 CH-2 상세 조회의 leaveImpact로 사전 확인 팝업 종류를 고른 뒤 호출하고, 이 API는 그 시점에 실제로 처리된 약속 취소 · 매너 지표 반영 결과를 반환합니다.")
     @PostMapping("/chat-rooms/{chatRoomId}/leave")
-    ApiResponse<LeaveChatRoomResponse> leaveChatRoom(@PathVariable("chatRoomId") Long chatRoomId);
+    ApiResponse<LeaveChatRoomResponse> leaveChatRoom(@Parameter(hidden = true) @LoginMember Long memberId,
+                                                     @PathVariable("chatRoomId") Long chatRoomId);
 }
