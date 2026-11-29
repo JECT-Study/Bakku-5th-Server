@@ -42,7 +42,8 @@ public interface ChatRoomApi {
 
     @Operation(summary = "CH-5 읽음 처리", description = "채팅방에 들어가거나, 방에 있는 동안 새 메시지를 받으면 호출합니다. 안 읽은 수 계산 기준만 바꾸며 상대에게 읽음 표시는 보여주지 않습니다. 저장된 값보다 작은 ID가 오면 무시합니다.")
     @PostMapping("/chat-rooms/{chatRoomId}/read")
-    ApiResponse<ReadMessagesResponse> readMessages(@PathVariable("chatRoomId") Long chatRoomId,
+    ApiResponse<ReadMessagesResponse> readMessages(@Parameter(hidden = true) @LoginMember Long memberId,
+                                                   @PathVariable("chatRoomId") Long chatRoomId,
                                                    @Valid @RequestBody ReadMessagesRequest request);
 
     @Operation(summary = "CH-6 이 방 알림 끄기 · 켜기", description = "이 방의 채팅 알림만 끄고 켭니다. 약속 · 교환 확인 같은 시스템 알림도 끄는지는 미결입니다.")

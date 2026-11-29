@@ -93,6 +93,13 @@ public class JpaChatMessageRepository implements ChatMessageRepository {
         return chatMessageEntityRepository.existsByIdAndChatRoomId(messageId, chatRoomId);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public int countUnreadMessages(Long chatRoomId, Long memberId, Long lastReadMessageId) {
+        return Math.toIntExact(
+                chatMessageEntityRepository.countUnreadMessages(chatRoomId, memberId, lastReadMessageId));
+    }
+
     private ChatMessage toDomain(ChatMessageEntity entity) {
         List<ChatMessageImageEntity> images = entity.getType() == ChatMessageType.IMAGE
                 ? chatMessageImageEntityRepository.findByMessageIdInOrderByMessageIdAscSortOrderAsc(

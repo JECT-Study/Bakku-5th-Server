@@ -167,5 +167,6 @@ class GetChatMessagesHandlerTest {
             return messages.stream().anyMatch(message -> message.getId().equals(id)
                     && message.getChatRoomId().equals(roomId));
         }
+        @Override public int countUnreadMessages(Long chatRoomId, Long memberId, Long lastReadMessageId) { return 0; }
     }
 }

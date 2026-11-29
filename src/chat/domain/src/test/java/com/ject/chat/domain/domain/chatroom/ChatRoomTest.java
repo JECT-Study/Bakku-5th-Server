@@ -1,6 +1,7 @@
 package com.ject.chat.domain.domain.chatroom;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -9,6 +10,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.ject.chat.domain.exception.ChatErrorCode;
@@ -110,6 +112,47 @@ class ChatRoomTest {
 
         assertEquals(OWNER_ID, counterpart.getMemberId());
         assertTrue(counterpart.hasLeft());
+    }
+
+    @Test
+    @Tag("175-chat-message-read")
+    @Tag("AC:175-chat-message-read:AC-3")
+    @DisplayName("읽음 위치는 대상 참여자만 증가시키고 개인 방 상태를 보존한다")
+    void advanceReadPosition_updatesOnlyTargetParticipantAndPreservesState() {
+        ChatRoom chatRoom = ChatRoom.of(5L, EXCHANGE_ID, POST_ID, REQUESTER_ID, List.of(
+                ChatParticipant.of(11L, 5L, REQUESTER_ID, ChatParticipantRole.REQUESTER,
+                        null, false, 117L, NOW, NOW),
+                ChatParticipant.of(12L, 5L, OWNER_ID, ChatParticipantRole.OWNER,
+                        NOW, true, 90L, NOW, NOW)), NOW, NOW);
+
+        ChatRoom updated = chatRoom.withAdvancedReadPosition(REQUESTER_ID, 121L);
+
+        ChatParticipant requester = updated.participantHistoryOf(REQUESTER_ID);
+        ChatParticipant owner = updated.participantHistoryOf(OWNER_ID);
+        assertEquals(121L, requester.getLastReadMessageId());
+        assertFalse(requester.isNotificationEnabled());
+        assertEquals(90L, owner.getLastReadMessageId());
+        assertTrue(owner.hasLeft());
+    }
+
+    @Test
+    @Tag("175-chat-message-read")
+    @Tag("AC:175-chat-message-read:AC-3")
+    @DisplayName("같거나 작은 메시지 ID는 기존 읽음 위치를 유지한다")
+    void advanceReadPosition_sameOrSmallerId_keepsExistingPosition() {
+        ChatRoom chatRoom = ChatRoom.of(5L, EXCHANGE_ID, POST_ID, REQUESTER_ID, List.of(
+                ChatParticipant.of(11L, 5L, REQUESTER_ID, ChatParticipantRole.REQUESTER,
+                        null, true, 121L, NOW, NOW),
+                ChatParticipant.of(12L, 5L, OWNER_ID, ChatParticipantRole.OWNER,
+                        null, true, null, NOW, NOW)), NOW, NOW);
+        ChatParticipant original = chatRoom.currentParticipantOf(REQUESTER_ID);
+
+        ChatRoom same = chatRoom.withAdvancedReadPosition(REQUESTER_ID, 121L);
+        ChatRoom smaller = chatRoom.withAdvancedReadPosition(REQUESTER_ID, 100L);
+
+        assertSame(original, same.currentParticipantOf(REQUESTER_ID));
+        assertSame(original, smaller.currentParticipantOf(REQUESTER_ID));
+        assertEquals(121L, smaller.currentParticipantOf(REQUESTER_ID).getLastReadMessageId());
     }
 
     private static ChatRoom restoredRoom(Instant requesterLeftAt, Instant ownerLeftAt) {
