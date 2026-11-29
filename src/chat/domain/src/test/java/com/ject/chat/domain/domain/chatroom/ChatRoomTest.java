@@ -155,6 +155,53 @@ class ChatRoomTest {
         assertEquals(121L, smaller.currentParticipantOf(REQUESTER_ID).getLastReadMessageId());
     }
 
+    @Test
+    @DisplayName("방 알림 설정은 현재 참여자만 바꾸고 양쪽 개인 상태를 보존한다")
+    void updateNotification_changesOnlyCurrentParticipantAndPreservesPersonalState() {
+        ChatRoom chatRoom = ChatRoom.of(5L, EXCHANGE_ID, POST_ID, REQUESTER_ID, List.of(
+                ChatParticipant.of(11L, 5L, REQUESTER_ID, ChatParticipantRole.REQUESTER,
+                        null, true, 117L, NOW, NOW),
+                ChatParticipant.of(12L, 5L, OWNER_ID, ChatParticipantRole.OWNER,
+                        null, false, 90L, NOW, NOW)), NOW, NOW);
+
+        ChatRoom disabled = chatRoom.withParticipantNotification(REQUESTER_ID, false);
+        ChatRoom enabled = disabled.withParticipantNotification(REQUESTER_ID, true);
+
+        ChatParticipant disabledRequester = disabled.currentParticipantOf(REQUESTER_ID);
+        ChatParticipant disabledOwner = disabled.currentParticipantOf(OWNER_ID);
+        assertFalse(disabledRequester.isNotificationEnabled());
+        assertEquals(117L, disabledRequester.getLastReadMessageId());
+        assertFalse(disabledOwner.isNotificationEnabled());
+        assertEquals(90L, disabledOwner.getLastReadMessageId());
+        assertTrue(enabled.currentParticipantOf(REQUESTER_ID).isNotificationEnabled());
+        assertFalse(enabled.currentParticipantOf(OWNER_ID).isNotificationEnabled());
+    }
+
+    @Test
+    @DisplayName("현재 값과 같은 방 알림 설정은 기존 채팅방을 그대로 반환한다")
+    void updateNotification_sameValue_returnsSameRoom() {
+        ChatRoom chatRoom = restoredRoom(null, null);
+
+        ChatRoom unchanged = chatRoom.withParticipantNotification(REQUESTER_ID, true);
+
+        assertSame(chatRoom, unchanged);
+    }
+
+    @Test
+    @DisplayName("참여 이력이 없거나 이미 나간 회원은 방 알림을 변경할 수 없다")
+    void updateNotification_nonParticipantOrLeft_throwsChat002() {
+        ChatRoom activeRoom = restoredRoom(null, null);
+        ChatRoom leftRoom = restoredRoom(NOW, null);
+
+        ChatException nonParticipant = assertThrows(ChatException.class,
+                () -> activeRoom.withParticipantNotification(999L, false));
+        ChatException leftParticipant = assertThrows(ChatException.class,
+                () -> leftRoom.withParticipantNotification(REQUESTER_ID, false));
+
+        assertEquals(ChatErrorCode.NOT_CHAT_PARTICIPANT, nonParticipant.getErrorCode());
+        assertEquals(ChatErrorCode.NOT_CHAT_PARTICIPANT, leftParticipant.getErrorCode());
+    }
+
     private static ChatRoom restoredRoom(Instant requesterLeftAt, Instant ownerLeftAt) {
         return ChatRoom.of(5L, EXCHANGE_ID, POST_ID, REQUESTER_ID, List.of(
                 ChatParticipant.of(11L, 5L, REQUESTER_ID, ChatParticipantRole.REQUESTER,

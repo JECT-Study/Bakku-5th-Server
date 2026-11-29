@@ -109,6 +109,21 @@ public class ChatRoom {
         return new ChatRoom(id, exchangeId, postId, requesterId, updated, createdAt, updatedAt);
     }
 
+    /**
+     * 현재 참여 중인 요청 회원의 방 알림 설정만 바꾼 새 방을 반환한다. 비참여·퇴장 회원은 CHAT_002다 (CH-6)
+     */
+    public ChatRoom withParticipantNotification(Long memberId, boolean enabled) {
+        currentParticipantOf(memberId);
+        List<ChatParticipant> updated = participants.stream()
+                .map(participant -> participant.getMemberId().equals(memberId)
+                        ? participant.withNotificationEnabled(enabled) : participant)
+                .toList();
+        if (updated.equals(participants)) {
+            return this;
+        }
+        return new ChatRoom(id, exchangeId, postId, requesterId, updated, createdAt, updatedAt);
+    }
+
     private static void validateRequiredIds(Long exchangeId, Long postId, Long requesterId, Long ownerId) {
         if (exchangeId == null || postId == null || requesterId == null || ownerId == null) {
             throw new IllegalArgumentException("채팅방 생성에는 교환·게시글·요청자·게시자 ID가 모두 필요합니다.");

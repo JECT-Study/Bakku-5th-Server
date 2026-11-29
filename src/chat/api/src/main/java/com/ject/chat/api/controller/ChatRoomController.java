@@ -1,14 +1,11 @@
 package com.ject.chat.api.controller;
 
 import com.ject.chat.api.controller.api.ChatRoomApi;
-import com.ject.chat.api.dto.enums.LeaveImpact;
-import com.ject.chat.api.dto.enums.RoomStatus;
 import com.ject.chat.api.dto.request.ReadMessagesRequest;
 import com.ject.chat.api.dto.request.UpdateRoomNotificationRequest;
 import com.ject.chat.api.dto.response.ChatRoomListResponse;
 import com.ject.chat.api.dto.response.ChatRoomResponse;
 import com.ject.chat.api.dto.response.ChatRoomSummaryResponse;
-import com.ject.chat.api.dto.response.CounterpartResponse;
 import com.ject.chat.api.dto.response.CursorPageResponse;
 import com.ject.chat.api.dto.response.LeaveChatRoomResponse;
 import com.ject.chat.api.dto.response.ReadMessagesResponse;
@@ -27,10 +24,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-
-import static com.ject.chat.api.controller.ChatStubData.COUNTERPART_ID;
-import static com.ject.chat.api.controller.ChatStubData.COUNTERPART_NICKNAME;
-import static com.ject.chat.api.controller.ChatStubData.EXCHANGE_ID;
 
 @RestController
 @RequiredArgsConstructor
@@ -89,19 +82,15 @@ public class ChatRoomController implements ChatRoomApi {
     }
 
     @Override
-    public ApiResponse<ChatRoomResponse> updateNotification(Long chatRoomId, UpdateRoomNotificationRequest request) {
-        return ApiResponse.success(chatRoom(chatRoomId, request.enabled()));
+    public ApiResponse<ChatRoomResponse> updateNotification(Long memberId, Long chatRoomId,
+                                                             UpdateRoomNotificationRequest request) {
+        Long updatedRoomId = commandBus.send(request.toCommand(chatRoomId, memberId));
+        ChatRoomDetailResult result = queryBus.send(new GetChatRoomDetailQuery(updatedRoomId, memberId));
+        return ApiResponse.success(ChatRoomResponse.from(result));
     }
 
     @Override
     public ApiResponse<LeaveChatRoomResponse> leaveChatRoom(Long chatRoomId) {
         return ApiResponse.success(new LeaveChatRoomResponse(chatRoomId, true, false));
-    }
-
-    private static ChatRoomResponse chatRoom(Long chatRoomId, boolean notificationEnabled) {
-        return new ChatRoomResponse(
-                chatRoomId, EXCHANGE_ID, RoomStatus.OPEN, null,
-                new CounterpartResponse(COUNTERPART_ID, COUNTERPART_NICKNAME, 5, false),
-                notificationEnabled, LeaveImpact.NONE, 117L);
     }
 }

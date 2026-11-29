@@ -21,6 +21,7 @@ import com.ject.chat.application.dto.query.GetChatRoomDetailQuery;
 import com.ject.chat.application.dto.query.GetChatRoomsQuery;
 import com.ject.chat.application.dto.query.GetPostChatRoomsQuery;
 import com.ject.chat.application.dto.command.ReadChatMessagesCommand;
+import com.ject.chat.application.dto.command.UpdateRoomNotificationCommand;
 import com.ject.common.core.cqrs.command.Command;
 import com.ject.common.core.cqrs.command.CommandBus;
 import com.ject.common.core.cqrs.query.Query;
@@ -43,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 class ChatRoomControllerTest {
@@ -178,6 +180,39 @@ class ChatRoomControllerTest {
         }
     }
 
+    @Test
+    @DisplayName("CH-6 로그인 회원의 방 알림 Command 뒤 최신 상세 Query를 응답한다")
+    void updateNotification_sendsAuthenticatedCommandAndQueriesUpdatedDetail() throws Exception {
+        commandBus.result = 5L;
+        queryBus.result = new ChatRoomDetailResult(5L, 1L, ChatRoomAccessStatus.OPEN,
+                null, new CounterpartDetail(202L, "하치와레러버", 5, false), false,
+                ChatRoomLeaveImpact.NONE, 117L);
+
+        mockMvc.perform(put("/api/v1/chat-rooms/5/notification")
+                        .requestAttr(LoginMember.ATTRIBUTE, 101L)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"enabled\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.chatRoomId").value(5))
+                .andExpect(jsonPath("$.data.notificationEnabled").value(false));
+
+        assertEquals(new UpdateRoomNotificationCommand(5L, 101L, false), commandBus.received);
+        assertEquals(new GetChatRoomDetailQuery(5L, 101L), queryBus.received);
+    }
+
+    @Test
+    @DisplayName("CH-6 enabled 누락과 null은 COMMON_001이다")
+    void updateNotification_missingOrNullEnabled_returnsCommon001() throws Exception {
+        for (String body : new String[]{"{}", "{\"enabled\":null}"}) {
+            mockMvc.perform(put("/api/v1/chat-rooms/5/notification")
+                            .requestAttr(LoginMember.ATTRIBUTE, 101L)
+                            .contentType(APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("COMMON_001"));
+        }
+    }
+
     private static ChatRoomSummaryResult summary() {
         return new ChatRoomSummaryResult(
                 5L,
@@ -209,7 +244,7 @@ class ChatRoomControllerTest {
 
     private static class FakeCommandBus implements CommandBus {
         Command<?> received;
-        ReadMessagesResult result = new ReadMessagesResult(5L, 119L, 0);
+        Object result = new ReadMessagesResult(5L, 119L, 0);
 
         @Override
         @SuppressWarnings("unchecked")
