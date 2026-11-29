@@ -6,6 +6,8 @@ dependencies {
     implementation project(':user-application')
     // 다른 교환 완료 · 약속 상태를 exchange 계약(ChatRoomExchangeQuery)으로 조회한다
     implementation project(':exchange-application')
+    // CH-1 목록의 게시글 요약을 post 계약(PostLookup)으로 조회한다
+    implementation project(':post-application')
     // CHAT 임시 이미지 key 확정 · 해제를 image 계약(ImageAttachment)으로 호출한다
     implementation project(':image-application')
 

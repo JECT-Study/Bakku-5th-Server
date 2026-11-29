@@ -10,10 +10,11 @@ import com.ject.user.application.query.MemberSummaryQuery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
 import java.util.List;
 
 /**
- * user BC의 회원 요약 · 차단 · 이용 제한 계약을 chat 상세 조회에 필요한 형태로 조회한다
+ * user BC의 회원 요약 · 차단 · 이용 제한 계약을 chat 상세·목록 조회에 필요한 형태로 조회한다
  */
 @Component
 @RequiredArgsConstructor
@@ -28,7 +29,15 @@ public class ChatMemberAdapter implements ChatMemberPort {
         MemberSummary summary = memberSummaryQuery.getSummaries(List.of(memberId)).stream()
                 .findFirst()
                 .orElseThrow();
-        return new ChatMemberInfo(summary.userId(), summary.nickname(), summary.completedCount(), summary.withdrawn());
+        return toChatMemberInfo(summary);
+    }
+
+    @Override
+    public List<ChatMemberInfo> getSummaries(Collection<Long> memberIds) {
+        if (memberIds.isEmpty()) {
+            return List.of();
+        }
+        return memberSummaryQuery.getSummaries(memberIds).stream().map(ChatMemberAdapter::toChatMemberInfo).toList();
     }
 
     @Override
@@ -37,7 +46,16 @@ public class ChatMemberAdapter implements ChatMemberPort {
     }
 
     @Override
+    public List<Long> getBlockRelatedMemberIds(Long memberId) {
+        return blockRelationQuery.getBlockRelatedMemberIds(memberId);
+    }
+
+    @Override
     public ChatMemberRestriction getRestriction(Long memberId) {
         return new ChatMemberRestriction(memberRestrictionQuery.getRestriction(memberId).restricted());
+    }
+
+    private static ChatMemberInfo toChatMemberInfo(MemberSummary summary) {
+        return new ChatMemberInfo(summary.userId(), summary.nickname(), summary.completedCount(), summary.withdrawn());
     }
 }

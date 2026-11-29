@@ -31,6 +31,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import java.lang.reflect.Constructor;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -368,7 +369,11 @@ class SendChatMessageHandlerTest {
         @Override public ChatMemberInfo getSummary(Long memberId) {
             return new ChatMemberInfo(memberId, "상대", 0, counterpartWithdrawn);
         }
+        @Override public List<ChatMemberInfo> getSummaries(Collection<Long> memberIds) {
+            return memberIds.stream().map(this::getSummary).toList();
+        }
         @Override public boolean isBlocked(Long memberId, Long counterpartId) { return blocked; }
+        @Override public List<Long> getBlockRelatedMemberIds(Long memberId) { return List.of(); }
         @Override public ChatMemberRestriction getRestriction(Long memberId) {
             return new ChatMemberRestriction(memberId.equals(SENDER_ID) ? senderRestricted : counterpartRestricted);
         }

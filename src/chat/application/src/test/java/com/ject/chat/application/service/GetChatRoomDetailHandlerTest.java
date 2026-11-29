@@ -22,6 +22,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -179,7 +181,11 @@ class GetChatRoomDetailHandlerTest {
         boolean viewerRestricted;
         boolean counterpartRestricted;
         @Override public ChatMemberInfo getSummary(Long memberId) { return counterpart; }
+        @Override public List<ChatMemberInfo> getSummaries(Collection<Long> memberIds) {
+            return List.of(counterpart);
+        }
         @Override public boolean isBlocked(Long memberId, Long counterpartId) { return blocked; }
+        @Override public List<Long> getBlockRelatedMemberIds(Long memberId) { return List.of(); }
         @Override public ChatMemberRestriction getRestriction(Long memberId) {
             return new ChatMemberRestriction(memberId.equals(VIEWER_ID) ? viewerRestricted : counterpartRestricted);
         }
