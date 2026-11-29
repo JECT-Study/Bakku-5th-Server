@@ -1,7 +1,10 @@
 package com.ject.chat.api.controller.api;
 
+import com.ject.chat.api.dto.enums.ChatRoomDirection;
+import com.ject.chat.api.dto.enums.ChatRoomListStatus;
 import com.ject.chat.api.dto.request.ReadMessagesRequest;
 import com.ject.chat.api.dto.request.UpdateRoomNotificationRequest;
+import com.ject.chat.api.dto.response.ChatRoomListResponse;
 import com.ject.chat.api.dto.response.ChatRoomResponse;
 import com.ject.chat.api.dto.response.ChatRoomSummaryResponse;
 import com.ject.chat.api.dto.response.CursorPageResponse;
@@ -27,9 +30,24 @@ import org.springframework.web.bind.annotation.RequestParam;
 @RequestMapping("/api/v1")
 public interface ChatRoomApi {
 
-    @Operation(summary = "CH-1 채팅 목록", description = "최근 메시지 시각 내림차순입니다. 내가 나간 방과 차단한 상대와의 방은 제외하고, 상대가 나간 방 · 교환이 끝난 방은 그대로 남깁니다.")
+    @Operation(summary = "CH-1 채팅 목록", description = "최근 메시지 시각 내림차순입니다. 내가 나간 방과 차단한 상대와의 방은 제외하고, 상대가 나간 방 · 교환이 끝난 방은 그대로 남깁니다. status · direction은 생략하면 전체이며, 응답의 totalUnreadCount는 필터 · 페이지와 무관한 채팅 탭 배지 값입니다.")
     @GetMapping("/members/me/chat-rooms")
-    ApiResponse<CursorPageResponse<ChatRoomSummaryResponse>> getChatRooms(
+    ApiResponse<ChatRoomListResponse> getChatRooms(
+            @Parameter(hidden = true) @LoginMember Long memberId,
+            @Parameter(description = "게시글 상태 필터. 생략하면 전체")
+            @RequestParam(value = "status", required = false) ChatRoomListStatus status,
+            @Parameter(description = "요청 방향 필터. 생략하면 전체")
+            @RequestParam(value = "direction", required = false) ChatRoomDirection direction,
+            @Parameter(description = "이전 응답의 nextCursor. 첫 요청은 생략")
+            @RequestParam(value = "cursor", required = false) String cursor,
+            @Parameter(description = "1~50, 기본 20")
+            @RequestParam(value = "size", defaultValue = "20") @Min(1) @Max(50) Integer size);
+
+    @Operation(summary = "게시글별 받은 요청 채팅 목록", description = "로그인 회원이 작성한 게시글의 받은 요청 방 중 요청자가 나가지 않은 방만 최근 메시지 시각 내림차순으로 조회합니다. 다른 회원의 게시글이면 403, 없는 게시글이면 404입니다.")
+    @GetMapping("/posts/{postId}/chat-rooms")
+    ApiResponse<CursorPageResponse<ChatRoomSummaryResponse>> getPostChatRooms(
+            @Parameter(hidden = true) @LoginMember Long memberId,
+            @PathVariable("postId") Long postId,
             @Parameter(description = "이전 응답의 nextCursor. 첫 요청은 생략")
             @RequestParam(value = "cursor", required = false) String cursor,
             @Parameter(description = "1~50, 기본 20")

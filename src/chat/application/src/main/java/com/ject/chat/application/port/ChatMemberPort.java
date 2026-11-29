@@ -3,6 +3,9 @@ package com.ject.chat.application.port;
 import com.ject.chat.application.dto.ChatMemberInfo;
 import com.ject.chat.application.dto.ChatMemberRestriction;
 
+import java.util.Collection;
+import java.util.List;
+
 /**
  * user BC의 회원 정보를 조회하는 Port
  */
@@ -14,9 +17,20 @@ public interface ChatMemberPort {
     ChatMemberInfo getSummary(Long memberId);
 
     /**
+     * 여러 회원의 요약을 한 번에 조회한다 (N+1 방지, CH-1 목록 조립용). 요청한 id마다 하나씩 반환하며 순서는
+     * 보장하지 않는다
+     */
+    List<ChatMemberInfo> getSummaries(Collection<Long> memberIds);
+
+    /**
      * 두 회원 중 한쪽이라도 상대를 차단했는지 (양방향)
      */
     boolean isBlocked(Long memberId, Long counterpartId);
+
+    /**
+     * 이 회원과 차단 관계인 회원 id 목록 (양방향). CH-1 목록·총 안 읽은 수에서 제외할 상대를 한 번에 가져온다
+     */
+    List<Long> getBlockRelatedMemberIds(Long memberId);
 
     /**
      * 회원의 이용 제한 여부를 조회한다
