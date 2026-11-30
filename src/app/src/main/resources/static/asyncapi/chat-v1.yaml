@@ -1,0 +1,921 @@
+asyncapi: 3.1.0
+id: urn:bakku:chat-websocket-api
+info:
+  title: Bakku Chat WebSocket/STOMP API
+  version: 1.0.0
+  description: |
+    바꾸 1:1 채팅의 WebSocket/STOMP 공개 계약이다.
+
+    `/ws` transport와 CONNECT 인증·방별 구독은 구현되어 있다. SEND 명령,
+    사용자 전역 구독, 명령 오류 구독과 실제 이벤트 발행은 후속 이슈의 구현 계약이며
+    각 operation의 `x-implementation-status`로 상태를 구분한다.
+
+    STOMP CONNECT native header에 `Authorization: Bearer {accessToken}`을 정확히 하나 보낸다.
+    HTTP WebSocket handshake 성공이 아니라 STOMP `CONNECTED` 수신을 인증 성공으로 본다.
+  tags:
+    - name: connection
+      description: STOMP 연결·인증·구독 기반
+    - name: command
+      description: 클라이언트가 서버로 보내는 명령
+    - name: room-event
+      description: 채팅방 단위 실시간 이벤트
+    - name: user-event
+      description: 사용자별 채팅 목록 실시간 이벤트
+  externalDocs:
+    description: FE 연결·재연결 및 REST 역할 경계 가이드
+    url: https://github.com/JECT-Study/Bakku-5th-Server/blob/develop/docs/asyncapi/README.md
+defaultContentType: application/json
+
+servers:
+  production:
+    host: '{apiHost}'
+    pathname: /ws
+    protocol: wss
+    protocolVersion: '13'
+    description: 운영 API와 같은 host의 raw WebSocket endpoint. SockJS는 사용하지 않는다.
+    variables:
+      apiHost:
+        description: 운영 API host. 실제 환경 값은 배포 설정에서 주입한다.
+        default: api.example.invalid
+    security:
+      - $ref: '#/components/securitySchemes/stompBearerAuth'
+    tags:
+      - name: connection
+    x-stomp-version: '1.2'
+    x-stomp-heartbeat: '0,0'
+    x-implementation-status: implemented
+  local:
+    host: localhost:8080
+    pathname: /ws
+    protocol: ws
+    protocolVersion: '13'
+    description: 로컬 개발 endpoint
+    security:
+      - $ref: '#/components/securitySchemes/stompBearerAuth'
+    tags:
+      - name: connection
+    x-stomp-version: '1.2'
+    x-stomp-heartbeat: '0,0'
+    x-implementation-status: implemented
+
+channels:
+  chatMessageCommand:
+    address: /app/chat-rooms/{chatRoomId}/messages
+    title: 채팅 메시지 전송
+    description: TEXT, IMAGE, PLACE 메시지를 저장하도록 요청한다.
+    parameters:
+      chatRoomId:
+        $ref: '#/components/parameters/chatRoomId'
+    messages:
+      sendChatMessageCommand:
+        $ref: '#/components/messages/SendChatMessageCommand'
+    x-stomp-command: SEND
+    x-implementation-status: planned
+  readPositionCommand:
+    address: /app/chat-rooms/{chatRoomId}/read
+    title: 읽음 위치 갱신
+    description: 마지막으로 확인한 메시지 ID를 단조 증가시킨다.
+    parameters:
+      chatRoomId:
+        $ref: '#/components/parameters/chatRoomId'
+    messages:
+      updateReadPositionCommand:
+        $ref: '#/components/messages/UpdateReadPositionCommand'
+    x-stomp-command: SEND
+    x-implementation-status: planned
+  roomEvents:
+    address: /user/queue/chat-rooms/{chatRoomId}
+    title: 채팅방 이벤트 구독
+    description: 현재 참여 중인 채팅방만 구독할 수 있는 사용자별 destination이다.
+    parameters:
+      chatRoomId:
+        $ref: '#/components/parameters/chatRoomId'
+    messages:
+      messageCreatedEvent:
+        $ref: '#/components/messages/MessageCreatedEvent'
+      messageUpdatedEvent:
+        $ref: '#/components/messages/MessageUpdatedEvent'
+      readPositionUpdatedEvent:
+        $ref: '#/components/messages/ReadPositionUpdatedEvent'
+      roomStateUpdatedEvent:
+        $ref: '#/components/messages/RoomStateUpdatedEvent'
+      counterpartStatusChangedEvent:
+        $ref: '#/components/messages/CounterpartStatusChangedEvent'
+    x-stomp-command: SUBSCRIBE
+    x-implementation-status: partial
+    x-implemented-scope: 구독 destination과 현재 참여 권한 검증만 구현됨
+  userChatEvents:
+    address: /user/queue/chat-rooms
+    title: 사용자 채팅 목록 이벤트 구독
+    description: 목록 행, 목록 제거, 전체 안 읽은 수를 사용자별로 전달한다.
+    messages:
+      roomSummaryUpdatedEvent:
+        $ref: '#/components/messages/RoomSummaryUpdatedEvent'
+      roomRemovedEvent:
+        $ref: '#/components/messages/RoomRemovedEvent'
+      totalUnreadCountUpdatedEvent:
+        $ref: '#/components/messages/TotalUnreadCountUpdatedEvent'
+    x-stomp-command: SUBSCRIBE
+    x-implementation-status: planned
+  chatCommandErrors:
+    address: /user/queue/chat-errors
+    title: 채팅 명령 오류 구독
+    description: SEND 명령의 업무 오류를 연결 종료 없이 사용자별로 전달한다.
+    messages:
+      chatCommandError:
+        $ref: '#/components/messages/ChatCommandError'
+    x-stomp-command: SUBSCRIBE
+    x-implementation-status: planned
+
+operations:
+  receiveChatMessageCommand:
+    action: receive
+    title: 채팅 메시지 전송 명령 수신
+    summary: 서버가 메시지 저장 명령을 받는다.
+    description: |
+      Principal 회원이 현재 참여 중이고 전송 가능한 방이어야 한다. 성공 응답은 별도 reply가 아니라
+      같은 회원에게도 전달되는 `MESSAGE_CREATED` 이벤트다. STOMP receipt는 업무 성공을 뜻하지 않는다.
+    channel:
+      $ref: '#/channels/chatMessageCommand'
+    messages:
+      - $ref: '#/channels/chatMessageCommand/messages/sendChatMessageCommand'
+    security:
+      - $ref: '#/components/securitySchemes/stompBearerAuth'
+    tags:
+      - name: command
+    x-implementation-status: planned
+    x-success-event: MESSAGE_CREATED
+  receiveReadPositionCommand:
+    action: receive
+    title: 읽음 위치 갱신 명령 수신
+    summary: 서버가 마지막 읽음 메시지 ID를 단조 증가시킨다.
+    description: 저장된 위치보다 작은 값은 성공으로 처리하되 기존 위치를 유지한다.
+    channel:
+      $ref: '#/channels/readPositionCommand'
+    messages:
+      - $ref: '#/channels/readPositionCommand/messages/updateReadPositionCommand'
+    security:
+      - $ref: '#/components/securitySchemes/stompBearerAuth'
+    tags:
+      - name: command
+    x-implementation-status: planned
+    x-success-event: READ_POSITION_UPDATED
+  sendRoomEvents:
+    action: send
+    title: 채팅방 이벤트 전송
+    summary: 서버가 참여자별 채팅방 이벤트를 보낸다.
+    channel:
+      $ref: '#/channels/roomEvents'
+    messages:
+      - $ref: '#/channels/roomEvents/messages/messageCreatedEvent'
+      - $ref: '#/channels/roomEvents/messages/messageUpdatedEvent'
+      - $ref: '#/channels/roomEvents/messages/readPositionUpdatedEvent'
+      - $ref: '#/channels/roomEvents/messages/roomStateUpdatedEvent'
+      - $ref: '#/channels/roomEvents/messages/counterpartStatusChangedEvent'
+    security:
+      - $ref: '#/components/securitySchemes/stompBearerAuth'
+    tags:
+      - name: room-event
+    x-implementation-status: planned
+  sendUserChatEvents:
+    action: send
+    title: 사용자 채팅 목록 이벤트 전송
+    summary: 서버가 사용자별 목록 스냅샷과 전체 안 읽은 수를 보낸다.
+    channel:
+      $ref: '#/channels/userChatEvents'
+    messages:
+      - $ref: '#/channels/userChatEvents/messages/roomSummaryUpdatedEvent'
+      - $ref: '#/channels/userChatEvents/messages/roomRemovedEvent'
+      - $ref: '#/channels/userChatEvents/messages/totalUnreadCountUpdatedEvent'
+    security:
+      - $ref: '#/components/securitySchemes/stompBearerAuth'
+    tags:
+      - name: user-event
+    x-implementation-status: planned
+  sendChatCommandErrors:
+    action: send
+    title: 채팅 명령 오류 전송
+    summary: 서버가 requestId와 연결된 업무 오류를 보내고 transport는 유지한다.
+    channel:
+      $ref: '#/channels/chatCommandErrors'
+    messages:
+      - $ref: '#/channels/chatCommandErrors/messages/chatCommandError'
+    security:
+      - $ref: '#/components/securitySchemes/stompBearerAuth'
+    tags:
+      - name: command
+    x-implementation-status: planned
+
+components:
+  securitySchemes:
+    stompBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        HTTP handshake header가 아니라 STOMP CONNECT native `Authorization` header에 사용한다.
+        값은 정확히 하나의 `Bearer {accessToken}`이어야 하며 회원 ID 계열 client header는 무시한다.
+
+  parameters:
+    chatRoomId:
+      description: 양의 Long 채팅방 ID
+      location: $message.header#/destination
+
+  messages:
+    SendChatMessageCommand:
+      name: SendChatMessageCommand
+      title: 메시지 전송 명령
+      summary: TEXT, IMAGE, PLACE 중 하나를 보낸다.
+      contentType: application/json
+      correlationId:
+        location: $message.payload#/requestId
+      payload:
+        $ref: '#/components/schemas/SendChatMessageCommand'
+      x-stomp-command: SEND
+    UpdateReadPositionCommand:
+      name: UpdateReadPositionCommand
+      title: 읽음 위치 갱신 명령
+      contentType: application/json
+      correlationId:
+        location: $message.payload#/requestId
+      payload:
+        $ref: '#/components/schemas/UpdateReadPositionCommand'
+      x-stomp-command: SEND
+    MessageCreatedEvent:
+      name: MessageCreatedEvent
+      title: 메시지 생성 이벤트
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/MessageCreatedEvent'
+    MessageUpdatedEvent:
+      name: MessageUpdatedEvent
+      title: 카드·시스템 메시지 상태 변경 이벤트
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/MessageUpdatedEvent'
+    ReadPositionUpdatedEvent:
+      name: ReadPositionUpdatedEvent
+      title: 참여자 읽음 위치 변경 이벤트
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/ReadPositionUpdatedEvent'
+    RoomStateUpdatedEvent:
+      name: RoomStateUpdatedEvent
+      title: 채팅방 화면 상태 변경 이벤트
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/RoomStateUpdatedEvent'
+    CounterpartStatusChangedEvent:
+      name: CounterpartStatusChangedEvent
+      title: 상대 상태 변경 이벤트
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/CounterpartStatusChangedEvent'
+    RoomSummaryUpdatedEvent:
+      name: RoomSummaryUpdatedEvent
+      title: 채팅 목록 행 스냅샷 변경 이벤트
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/RoomSummaryUpdatedEvent'
+    RoomRemovedEvent:
+      name: RoomRemovedEvent
+      title: 사용자 채팅 목록 제거 이벤트
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/RoomRemovedEvent'
+    TotalUnreadCountUpdatedEvent:
+      name: TotalUnreadCountUpdatedEvent
+      title: 전체 안 읽은 수 변경 이벤트
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/TotalUnreadCountUpdatedEvent'
+    ChatCommandError:
+      name: ChatCommandError
+      title: 명령별 오류
+      summary: 연결을 종료하지 않는 SEND 명령 오류
+      contentType: application/json
+      correlationId:
+        location: $message.payload#/requestId
+      payload:
+        $ref: '#/components/schemas/ChatCommandError'
+    StompErrorFrame:
+      name: StompErrorFrame
+      title: 연결 종료 STOMP ERROR frame
+      summary: CONNECT 또는 SUBSCRIBE 실패 시 전송한 뒤 transport를 종료한다.
+      contentType: application/json
+      headers:
+        $ref: '#/components/schemas/StompErrorHeaders'
+      payload:
+        $ref: '#/components/schemas/StompErrorBody'
+      x-stomp-command: ERROR
+      x-implementation-status: implemented
+
+  schemas:
+    PositiveLong:
+      type: integer
+      format: int64
+      minimum: 1
+    NonNegativeInteger:
+      type: integer
+      format: int32
+      minimum: 0
+    UuidV7:
+      type: string
+      format: uuid
+      pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+      description: UUID version 7
+    OccurredAt:
+      type: string
+      format: date-time
+      description: Asia/Seoul offset를 포함한 RFC 3339 시각
+      examples:
+        - '2026-11-30T20:00:00+09:00'
+    NullablePositiveLong:
+      oneOf:
+        - $ref: '#/components/schemas/PositiveLong'
+        - type: 'null'
+    NullableString:
+      oneOf:
+        - type: string
+        - type: 'null'
+
+    SendChatMessageCommand:
+      oneOf:
+        - $ref: '#/components/schemas/SendTextMessageCommand'
+        - $ref: '#/components/schemas/SendImageMessageCommand'
+        - $ref: '#/components/schemas/SendPlaceMessageCommand'
+      discriminator: type
+    SendTextMessageCommand:
+      type: object
+      additionalProperties: false
+      required: [requestId, clientMessageId, type, text]
+      properties:
+        requestId:
+          $ref: '#/components/schemas/UuidV7'
+        clientMessageId:
+          $ref: '#/components/schemas/UuidV7'
+        type:
+          const: TEXT
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: '.*\S.*'
+    SendImageMessageCommand:
+      type: object
+      additionalProperties: false
+      required: [requestId, clientMessageId, type, imageKeys]
+      properties:
+        requestId:
+          $ref: '#/components/schemas/UuidV7'
+        clientMessageId:
+          $ref: '#/components/schemas/UuidV7'
+        type:
+          const: IMAGE
+        imageKeys:
+          type: array
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+    SendPlaceMessageCommand:
+      type: object
+      additionalProperties: false
+      required: [requestId, clientMessageId, type, place]
+      properties:
+        requestId:
+          $ref: '#/components/schemas/UuidV7'
+        clientMessageId:
+          $ref: '#/components/schemas/UuidV7'
+        type:
+          const: PLACE
+        place:
+          $ref: '#/components/schemas/Place'
+    Place:
+      type: object
+      additionalProperties: false
+      required: [name, lat, lng]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        address:
+          $ref: '#/components/schemas/NullableString'
+        lat:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+    UpdateReadPositionCommand:
+      type: object
+      additionalProperties: false
+      required: [requestId, lastReadMessageId]
+      properties:
+        requestId:
+          $ref: '#/components/schemas/UuidV7'
+        lastReadMessageId:
+          $ref: '#/components/schemas/PositiveLong'
+
+    EventBase:
+      type: object
+      required: [eventId, type, occurredAt, chatRoomId, data]
+      properties:
+        eventId:
+          $ref: '#/components/schemas/UuidV7'
+        type:
+          type: string
+        occurredAt:
+          $ref: '#/components/schemas/OccurredAt'
+        chatRoomId:
+          $ref: '#/components/schemas/PositiveLong'
+        data:
+          type: object
+    MessageCreatedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          properties:
+            type:
+              const: MESSAGE_CREATED
+            data:
+              $ref: '#/components/schemas/ChatMessage'
+    MessageUpdatedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          properties:
+            type:
+              const: MESSAGE_UPDATED
+            data:
+              $ref: '#/components/schemas/ChatMessage'
+    ReadPositionUpdatedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          properties:
+            type:
+              const: READ_POSITION_UPDATED
+            data:
+              $ref: '#/components/schemas/ReadPositionData'
+    RoomStateUpdatedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          properties:
+            type:
+              const: ROOM_STATE_UPDATED
+            data:
+              $ref: '#/components/schemas/RoomStateData'
+    CounterpartStatusChangedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          properties:
+            type:
+              const: COUNTERPART_STATUS_CHANGED
+            data:
+              $ref: '#/components/schemas/CounterpartStatusData'
+    RoomSummaryUpdatedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          properties:
+            type:
+              const: ROOM_SUMMARY_UPDATED
+            data:
+              $ref: '#/components/schemas/ChatRoomSummary'
+    RoomRemovedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          properties:
+            type:
+              const: ROOM_REMOVED
+            data:
+              $ref: '#/components/schemas/RoomRemovedData'
+    TotalUnreadCountUpdatedEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          properties:
+            type:
+              const: TOTAL_UNREAD_COUNT_UPDATED
+            data:
+              $ref: '#/components/schemas/TotalUnreadCountData'
+
+    ChatMessage:
+      oneOf:
+        - $ref: '#/components/schemas/TextChatMessage'
+        - $ref: '#/components/schemas/ImageChatMessage'
+        - $ref: '#/components/schemas/PlaceChatMessage'
+        - $ref: '#/components/schemas/SystemChatMessage'
+        - $ref: '#/components/schemas/CardChatMessage'
+      discriminator: type
+    ChatMessageBase:
+      type: object
+      required: [messageId, chatRoomId, senderUserId, type, content, clientMessageId, sentAt]
+      properties:
+        messageId:
+          $ref: '#/components/schemas/PositiveLong'
+        chatRoomId:
+          $ref: '#/components/schemas/PositiveLong'
+        senderUserId:
+          $ref: '#/components/schemas/NullablePositiveLong'
+        type:
+          type: string
+          enum: [TEXT, IMAGE, PLACE, SYSTEM, CARD]
+        content:
+          type: object
+        clientMessageId:
+          oneOf:
+            - $ref: '#/components/schemas/UuidV7'
+            - type: 'null'
+        sentAt:
+          $ref: '#/components/schemas/OccurredAt'
+    TextChatMessage:
+      allOf:
+        - $ref: '#/components/schemas/ChatMessageBase'
+        - type: object
+          properties:
+            type:
+              const: TEXT
+            content:
+              $ref: '#/components/schemas/TextMessageContent'
+    ImageChatMessage:
+      allOf:
+        - $ref: '#/components/schemas/ChatMessageBase'
+        - type: object
+          properties:
+            type:
+              const: IMAGE
+            content:
+              $ref: '#/components/schemas/ImageMessageContent'
+    PlaceChatMessage:
+      allOf:
+        - $ref: '#/components/schemas/ChatMessageBase'
+        - type: object
+          properties:
+            type:
+              const: PLACE
+            content:
+              $ref: '#/components/schemas/Place'
+    SystemChatMessage:
+      allOf:
+        - $ref: '#/components/schemas/ChatMessageBase'
+        - type: object
+          properties:
+            type:
+              const: SYSTEM
+            content:
+              $ref: '#/components/schemas/SystemMessageContent'
+    CardChatMessage:
+      allOf:
+        - $ref: '#/components/schemas/ChatMessageBase'
+        - type: object
+          properties:
+            type:
+              const: CARD
+            content:
+              $ref: '#/components/schemas/CardMessageContent'
+    TextMessageContent:
+      type: object
+      additionalProperties: false
+      required: [text, externalTradeDetected]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        externalTradeDetected:
+          type: boolean
+    ImageMessageContent:
+      type: object
+      additionalProperties: false
+      required: [imageUrls]
+      properties:
+        imageUrls:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            type: string
+            format: uri
+    SystemMessageContent:
+      type: object
+      additionalProperties: false
+      required: [code, text, link]
+      properties:
+        code:
+          $ref: '#/components/schemas/SystemMessageCode'
+        text:
+          type: string
+          minLength: 1
+        link:
+          oneOf:
+            - $ref: '#/components/schemas/SystemMessageLink'
+            - type: 'null'
+    SystemMessageLink:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [POST, EXCHANGE_ITEM]
+        id:
+          $ref: '#/components/schemas/PositiveLong'
+    CardMessageContent:
+      type: object
+      additionalProperties: false
+      required: [cardType, targetId]
+      properties:
+        cardType:
+          $ref: '#/components/schemas/CardType'
+        targetId:
+          $ref: '#/components/schemas/PositiveLong'
+    CardType:
+      type: string
+      enum:
+        - EXCHANGE_ITEMS
+        - APPOINTMENT_PROPOSAL
+        - APPOINTMENT_CONFIRMED
+        - APPOINTMENT_CHANGE
+        - CANCELLATION_REQUEST
+        - EXCHANGE_CONFIRMATION
+        - EXCHANGE_COMPLETED
+    SystemMessageCode:
+      type: string
+      enum:
+        - APPOINTMENT_RESERVED_ELSEWHERE
+        - APPOINTMENT_REOPENED
+        - PROPOSAL_REJECTED
+        - PROPOSAL_AUTO_REJECTED
+        - PROPOSAL_EXPIRED
+        - APPOINTMENT_CHANGED
+        - APPOINTMENT_CHANGE_REJECTED
+        - APPOINTMENT_CANCELED
+        - ATTACHED_POST_UPDATED
+        - NEW_ITEM_UPDATED
+        - TARGET_POST_UPDATED
+        - TARGET_POST_DELETED
+        - OTHER_EXCHANGE_COMPLETED
+        - COUNTERPART_LEFT
+
+    ReadPositionData:
+      type: object
+      additionalProperties: false
+      required: [readerUserId, lastReadMessageId]
+      properties:
+        readerUserId:
+          $ref: '#/components/schemas/PositiveLong'
+        lastReadMessageId:
+          $ref: '#/components/schemas/PositiveLong'
+    RoomStateData:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - inputDisabledReason
+        - leaveImpact
+        - notificationEnabled
+        - reason
+      properties:
+        status:
+          type: string
+          enum: [OPEN, READ_ONLY]
+        inputDisabledReason:
+          oneOf:
+            - $ref: '#/components/schemas/InputDisabledReason'
+            - type: 'null'
+        leaveImpact:
+          type: string
+          enum: [NONE, UNILATERAL_CANCEL, UNILATERAL_CANCEL_IMMINENT, COMPLETE_EXCHANGE]
+        notificationEnabled:
+          type: boolean
+        reason:
+          type: string
+          enum:
+            - MESSAGE_CREATED
+            - APPOINTMENT_CHANGED
+            - EXCHANGE_STATE_CHANGED
+            - POST_UPDATED
+            - NOTIFICATION_CHANGED
+            - PARTICIPANT_STATUS_CHANGED
+    InputDisabledReason:
+      type: string
+      enum:
+        - OTHER_EXCHANGE_COMPLETED
+        - COUNTERPART_LEFT
+        - BLOCKED
+        - COUNTERPART_WITHDRAWN
+        - COUNTERPART_RESTRICTED
+        - MEMBER_RESTRICTED
+    CounterpartStatusData:
+      type: object
+      additionalProperties: false
+      required: [counterpartUserId, status]
+      properties:
+        counterpartUserId:
+          $ref: '#/components/schemas/PositiveLong'
+        status:
+          type: string
+          enum: [ACTIVE, LEFT, WITHDRAWN, RESTRICTED, BLOCKED]
+
+    ChatRoomSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - chatRoomId
+        - exchangeId
+        - counterpart
+        - post
+        - badge
+        - lastMessage
+        - unreadCount
+        - notificationEnabled
+      properties:
+        chatRoomId:
+          $ref: '#/components/schemas/PositiveLong'
+        exchangeId:
+          $ref: '#/components/schemas/PositiveLong'
+        counterpart:
+          $ref: '#/components/schemas/CounterpartSummary'
+        post:
+          $ref: '#/components/schemas/ChatPostSummary'
+        badge:
+          oneOf:
+            - type: string
+              enum: [RESERVED, COMPLETED]
+            - type: 'null'
+        lastMessage:
+          oneOf:
+            - $ref: '#/components/schemas/LastMessage'
+            - type: 'null'
+        unreadCount:
+          $ref: '#/components/schemas/NonNegativeInteger'
+        notificationEnabled:
+          type: boolean
+    CounterpartSummary:
+      type: object
+      additionalProperties: false
+      required: [userId, nickname, left]
+      properties:
+        userId:
+          $ref: '#/components/schemas/PositiveLong'
+        nickname:
+          type: string
+        left:
+          type: boolean
+    ChatPostSummary:
+      type: object
+      additionalProperties: false
+      required: [id, thumbnailUrl, status]
+      properties:
+        id:
+          $ref: '#/components/schemas/PositiveLong'
+        thumbnailUrl:
+          oneOf:
+            - type: string
+              format: uri
+            - type: 'null'
+        status:
+          type: string
+          enum: [AVAILABLE, RESERVED, COMPLETED, DELETED]
+    LastMessage:
+      type: object
+      additionalProperties: false
+      required: [messageId, preview, sentAt]
+      properties:
+        messageId:
+          $ref: '#/components/schemas/PositiveLong'
+        preview:
+          type: string
+        sentAt:
+          $ref: '#/components/schemas/OccurredAt'
+    RoomRemovedData:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum: [MEMBER_LEFT, BLOCKED_COUNTERPART]
+    TotalUnreadCountData:
+      type: object
+      additionalProperties: false
+      required: [totalUnreadCount]
+      properties:
+        totalUnreadCount:
+          $ref: '#/components/schemas/NonNegativeInteger'
+
+    ChatCommandError:
+      type: object
+      additionalProperties: false
+      required:
+        - requestId
+        - destination
+        - code
+        - status
+        - message
+        - retryable
+        - occurredAt
+        - errors
+      properties:
+        requestId:
+          $ref: '#/components/schemas/UuidV7'
+        destination:
+          type: string
+          pattern: '^/app/chat-rooms/[1-9][0-9]*/(messages|read)$'
+          examples:
+            - /app/chat-rooms/5/messages
+        code:
+          $ref: '#/components/schemas/ChatCommandErrorCode'
+        status:
+          type: integer
+          format: int32
+          minimum: 400
+          maximum: 599
+        message:
+          type: string
+        retryable:
+          type: boolean
+          description: true여도 같은 clientMessageId/requestId를 사용한다.
+        occurredAt:
+          $ref: '#/components/schemas/OccurredAt'
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [field, message]
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+    ChatCommandErrorCode:
+      type: string
+      description: 명령 종류별 실제 발생 코드는 FE 가이드의 오류 표를 따른다.
+      enum:
+        - COMMON_001
+        - COMMON_002
+        - COMMON_003
+        - COMMON_004
+        - CHAT_001
+        - CHAT_002
+        - CHAT_003
+        - CHAT_004
+        - CHAT_005
+        - CHAT_006
+        - CHAT_007
+        - CHAT_008
+        - CHAT_009
+        - CHAT_010
+        - CHAT_011
+        - CHAT_012
+        - CHAT_013
+        - INTERNAL_001
+    StompConnectionErrorCode:
+      type: string
+      enum:
+        - AUTH_001
+        - AUTH_002
+        - AUTH_003
+        - MEMBER_003
+        - MEMBER_201
+        - COMMON_001
+        - CHAT_001
+        - CHAT_002
+        - INTERNAL_001
+    StompErrorHeaders:
+      type: object
+      required: [code, status, message, content-type]
+      properties:
+        code:
+          $ref: '#/components/schemas/StompConnectionErrorCode'
+        status:
+          type: string
+          pattern: '^[45][0-9]{2}$'
+        message:
+          type: string
+        content-type:
+          const: application/json
+    StompErrorBody:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          $ref: '#/components/schemas/StompConnectionErrorCode'
+        message:
+          type: string
