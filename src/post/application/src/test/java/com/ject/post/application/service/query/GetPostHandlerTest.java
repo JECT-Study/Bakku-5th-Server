@@ -2,10 +2,12 @@ package com.ject.post.application.service.query;
 
 import com.ject.common.core.time.ServiceTime;
 import com.ject.post.application.FakeBlockRelationPort;
+import com.ject.post.application.FakePostChatPort;
 import com.ject.post.application.FakePostRepository;
 import com.ject.post.application.dto.AuthorInfo;
 import com.ject.post.application.dto.PostResult;
 import com.ject.post.application.dto.query.GetPostQuery;
+import com.ject.post.application.port.PostChatPort;
 import com.ject.post.domain.domain.Place;
 import com.ject.post.domain.domain.Post;
 import com.ject.post.domain.domain.PostCategory;
@@ -37,14 +39,62 @@ class GetPostHandlerTest {
 
     private FakePostRepository postRepository;
     private FakeBlockRelationPort blockRelationPort;
+    private FakePostChatPort postChatPort;
     private GetPostHandler handler;
 
     @BeforeEach
     void setUp() {
         postRepository = new FakePostRepository(NOW);
         blockRelationPort = new FakeBlockRelationPort();
+        postChatPort = new FakePostChatPort();
         ServiceTime serviceTime = new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul")));
-        handler = new GetPostHandler(postRepository, ids -> Map.of(AUTHOR_ID, AUTHOR), blockRelationPort, serviceTime);
+        handler = new GetPostHandler(postRepository, ids -> Map.of(AUTHOR_ID, AUTHOR), blockRelationPort,
+                postChatPort, serviceTime);
+    }
+
+    @Test
+    @DisplayName("이 글로 채팅 중이면 그 채팅방 ID를 주고, 요청할 수 있는 상태는 그대로")
+    void handle_chatting_returnsChatRoomId() {
+        // given
+        Long postId = save(PostStatus.AVAILABLE, null).getId();
+        postChatPort.given(99L, postId, new PostChatPort.ChatRoomInfo(55L, false, 1));
+
+        // when
+        PostResult result = handler.handle(new GetPostQuery(postId, 99L));
+
+        // then
+        assertEquals(55L, result.chatRoomId());
+        assertTrue(result.canRequest());
+    }
+
+    @Test
+    @DisplayName("이 글로 만든 방에서 나간 적이 있으면 교환 가능 글이어도 요청할 수 없다")
+    void handle_leftChatRoom_cannotRequest() {
+        // given
+        Long postId = save(PostStatus.AVAILABLE, null).getId();
+        postChatPort.given(99L, postId, new PostChatPort.ChatRoomInfo(null, true, 0));
+
+        // when
+        PostResult result = handler.handle(new GetPostQuery(postId, 99L));
+
+        // then
+        assertNull(result.chatRoomId());
+        assertFalse(result.canRequest());
+    }
+
+    @Test
+    @DisplayName("내 글이면 요청 수(상대가 나가지 않은 방 수)를 준다")
+    void handle_myPost_returnsRequestCount() {
+        // given
+        Long postId = save(PostStatus.AVAILABLE, null).getId();
+        postChatPort.given(AUTHOR_ID, postId, new PostChatPort.ChatRoomInfo(null, false, 3));
+
+        // when
+        PostResult result = handler.handle(new GetPostQuery(postId, AUTHOR_ID));
+
+        // then
+        assertEquals(3, result.requestCount());
+        assertFalse(result.canRequest());
     }
 
     @Test
