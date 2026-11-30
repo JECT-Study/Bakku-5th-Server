@@ -7,6 +7,7 @@ import com.ject.post.application.dto.PostResult;
 import com.ject.post.application.dto.query.GetPostQuery;
 import com.ject.post.application.port.AuthorPort;
 import com.ject.post.application.port.BlockRelationPort;
+import com.ject.post.application.port.PostChatPort;
 import com.ject.post.domain.domain.Place;
 import com.ject.post.domain.domain.Post;
 import com.ject.post.domain.exception.PostNotFoundException;
@@ -24,6 +25,7 @@ public class GetPostHandler implements QueryHandler<GetPostQuery, PostResult> {
     private final PostRepository postRepository;
     private final AuthorPort authorPort;
     private final BlockRelationPort blockRelationPort;
+    private final PostChatPort postChatPort;
     private final ServiceTime serviceTime;
 
     @Override
@@ -34,10 +36,11 @@ public class GetPostHandler implements QueryHandler<GetPostQuery, PostResult> {
             throw new PostNotFoundException(post.getId());
         }
         AuthorInfo author = authorPort.findAuthors(List.of(post.getAuthorId())).get(post.getAuthorId());
-        return toResult(post, author, query.viewerId());
+        PostChatPort.ChatRoomInfo chat = postChatPort.chatRoomInfo(query.viewerId(), post.getId());
+        return toResult(post, author, chat, query.viewerId());
     }
 
-    private PostResult toResult(Post post, AuthorInfo author, Long viewerId) {
+    private PostResult toResult(Post post, AuthorInfo author, PostChatPort.ChatRoomInfo chat, Long viewerId) {
         Place place = post.getPlace();
         return new PostResult(
                 post.getId(),
@@ -53,12 +56,12 @@ public class GetPostHandler implements QueryHandler<GetPostQuery, PostResult> {
                         place.regionName(), place.memo()),
                 post.isNowExchange(serviceTime.now()),
                 serviceTime.toOffset(post.getNowExchangeEndsAt()),
-                0,
+                chat.requestCount(),
                 post.getViewCount(),
                 author,
                 post.isWrittenBy(viewerId),
-                null,
-                post.canBeRequestedBy(viewerId),
+                chat.chatRoomId(),
+                post.canBeRequestedBy(viewerId) && !chat.hasLeftChatRoom(),
                 serviceTime.toOffset(post.getCreatedAt()));
     }
 }
