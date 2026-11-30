@@ -1,6 +1,7 @@
 package com.ject.chat.application.dto.command;
 
 import com.ject.chat.application.dto.ChatMessageSendType;
+import com.ject.chat.application.dto.ChatPlace;
 import com.ject.common.core.cqrs.command.Command;
 
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.List;
  * @param clientMessageId FE가 만든 UUID v7
  * @param text            TEXT일 때만 사용
  * @param imageKeys       IMAGE일 때만 사용. 업로더가 올린 CHAT 임시 key
+ * @param place           PLACE일 때만 사용. 보낼 장소
  */
 public record SendChatMessageCommand(
         Long chatRoomId,
@@ -19,6 +21,7 @@ public record SendChatMessageCommand(
         String clientMessageId,
         ChatMessageSendType type,
         String text,
-        List<String> imageKeys
+        List<String> imageKeys,
+        ChatPlace place
 ) implements Command<Long> {
 }

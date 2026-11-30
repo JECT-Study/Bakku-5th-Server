@@ -15,14 +15,16 @@ public final class ChatMessageRequestFingerprint {
 
     private static final String ALGORITHM = "SHA-256";
     private static final char SEPARATOR = ':';
+    private static final String ADDRESS_ABSENT = "0";
+    private static final String ADDRESS_PRESENT = "1";
 
     private ChatMessageRequestFingerprint() {
     }
 
     /**
      * {@code chatRoomId}, {@code typeName}, {@code payload}를 ':'로 이어 해시한다. payload는 이미
-     * 모호하지 않게 canonicalize된 문자열이어야 한다 (TEXT 원문 그대로, IMAGE는 {@link #canonicalizeKeys}
-     * 결과)
+     * 모호하지 않게 canonicalize된 문자열이어야 한다 (TEXT 원문 그대로, IMAGE·PLACE는
+     * {@link #canonicalizeKeys}·{@link #canonicalizePlace} 결과)
      */
     public static String compute(Long chatRoomId, String typeName, String payload) {
         String canonical = chatRoomId + String.valueOf(SEPARATOR) + typeName + SEPARATOR + payload;
@@ -46,5 +48,19 @@ public final class ChatMessageRequestFingerprint {
             canonical.append(byteLength).append(SEPARATOR).append(key);
         }
         return canonical.toString();
+    }
+
+    /**
+     * PLACE 필드를 name, address 있음·없음 표시, address, 위도·경도의 hex 문자열 순서로
+     * {@link #canonicalizeKeys}와 같은 길이-prefix 방식으로 이어 붙여 모호성 없이 계산한다. 있음·없음 표시를
+     * address와 별도 목록 원소로 둬 address가 어떤 문자열이어도(빈 문자열 포함) null과 구분된다
+     */
+    public static String canonicalizePlace(String name, String address, double latitude, double longitude) {
+        return canonicalizeKeys(List.of(
+                name,
+                address == null ? ADDRESS_ABSENT : ADDRESS_PRESENT,
+                address == null ? "" : address,
+                Double.toHexString(latitude),
+                Double.toHexString(longitude)));
     }
 }

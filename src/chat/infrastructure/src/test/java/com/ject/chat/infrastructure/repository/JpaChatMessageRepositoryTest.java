@@ -8,6 +8,7 @@ import com.ject.chat.domain.domain.message.CardContent;
 import com.ject.chat.domain.domain.message.CardType;
 import com.ject.chat.domain.domain.message.ChatMessage;
 import com.ject.chat.domain.domain.message.ImageContent;
+import com.ject.chat.domain.domain.message.PlaceContent;
 import com.ject.chat.domain.domain.message.SystemContent;
 import com.ject.chat.domain.domain.message.SystemLinkType;
 import com.ject.chat.domain.domain.message.SystemMessageCode;
@@ -43,12 +44,16 @@ class JpaChatMessageRepositoryTest extends ChatPostgresTest {
     }
 
     @Test
-    @DisplayName("TEXT IMAGE SYSTEM CARD를 저장하고 타입별 내용을 복원한다")
+    @Tag("200-chat-message-send")
+    @Tag("AC:200-chat-message-send:AC-5")
+    @DisplayName("TEXT IMAGE PLACE SYSTEM CARD를 저장하고 타입별 내용을 복원한다")
     void save_roundTripsAllMessageTypes() {
         ChatMessage text = messageRepository.save(ChatMessage.createText(roomId, 3000L, "client-text",
                 new TextContent("안녕하세요", false)));
         ChatMessage image = messageRepository.save(ChatMessage.createImage(roomId, 3000L, "client-image",
                 new ImageContent(List.of("https://cdn/a", "https://cdn/b"))));
+        ChatMessage place = messageRepository.save(ChatMessage.createPlace(roomId, 3000L, "client-place",
+                new PlaceContent("홍대입구역", "서울 마포구", 37.5571, 126.9245)));
         ChatMessage system = messageRepository.save(ChatMessage.createSystem(roomId,
                 new SystemContent(SystemMessageCode.ATTACHED_POST_UPDATED, "수정했어요", SystemLinkType.POST, 20L)));
         ChatMessage card = messageRepository.save(ChatMessage.createCard(roomId,
@@ -58,12 +63,18 @@ class JpaChatMessageRepositoryTest extends ChatPostgresTest {
 
         List<ChatMessage> restored = messageRepository.findRecent(roomId, null, 10);
 
-        assertEquals(List.of(card.getId(), system.getId(), image.getId(), text.getId()),
+        assertEquals(List.of(card.getId(), system.getId(), place.getId(), image.getId(), text.getId()),
                 restored.stream().map(ChatMessage::getId).toList());
-        ImageContent imageContent = assertInstanceOf(ImageContent.class, restored.get(2).getContent());
+        PlaceContent placeContent = assertInstanceOf(PlaceContent.class, restored.get(2).getContent());
+        assertEquals("홍대입구역", placeContent.name());
+        assertEquals("서울 마포구", placeContent.address());
+        assertEquals(37.5571, placeContent.latitude());
+        assertEquals(126.9245, placeContent.longitude());
+        ImageContent imageContent = assertInstanceOf(ImageContent.class, restored.get(3).getContent());
         assertEquals(List.of("https://cdn/a", "https://cdn/b"), imageContent.imageUrls());
-        assertEquals(text.getRequestFingerprint(), restored.get(3).getRequestFingerprint());
-        assertEquals(image.getRequestFingerprint(), restored.get(2).getRequestFingerprint());
+        assertEquals(place.getRequestFingerprint(), restored.get(2).getRequestFingerprint());
+        assertEquals(image.getRequestFingerprint(), restored.get(3).getRequestFingerprint());
+        assertEquals(text.getRequestFingerprint(), restored.get(4).getRequestFingerprint());
     }
 
     @Test

@@ -13,6 +13,11 @@ public enum ChatMessageType {
     IMAGE,
 
     /**
+     * 참여자가 보낸 장소 메시지
+     */
+    PLACE,
+
+    /**
      * 서버가 만드는 시스템 안내 메시지
      */
     SYSTEM,

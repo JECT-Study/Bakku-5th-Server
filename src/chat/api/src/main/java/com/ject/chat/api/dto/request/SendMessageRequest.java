@@ -4,6 +4,7 @@ import com.ject.chat.api.dto.enums.MessageType;
 import com.ject.chat.api.dto.validation.UuidV7;
 import com.ject.chat.api.dto.validation.ValidSendMessage;
 import com.ject.chat.application.dto.ChatMessageSendType;
+import com.ject.chat.application.dto.ChatPlace;
 import com.ject.chat.application.dto.command.SendChatMessageCommand;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -44,6 +45,11 @@ public record SendMessageRequest(
                 clientMessageId,
                 ChatMessageSendType.valueOf(type.name()),
                 text,
-                imageKeys);
+                imageKeys,
+                toPlace());
+    }
+
+    private ChatPlace toPlace() {
+        return place == null ? null : new ChatPlace(place.name(), place.address(), place.lat(), place.lng());
     }
 }

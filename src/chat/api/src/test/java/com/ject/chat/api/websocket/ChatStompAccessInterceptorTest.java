@@ -122,6 +122,23 @@ class ChatStompAccessInterceptorTest {
     }
 
     @Test
+    @Tag("200-chat-message-send")
+    @Tag("AC:200-chat-message-send:AC-2")
+    @DisplayName("인증 회원은 오류와 사용자 전역 destination을 방 조회 없이 구독한다")
+    void subscribe_authenticatedPersonalDestinations_skipRoomAuthorization() {
+        for (String destination : new String[]{"/user/queue/chat-errors", "/user/queue/chat-rooms"}) {
+            StompHeaderAccessor accessor = accessor(StompCommand.SUBSCRIBE);
+            accessor.setUser(new ChatMemberPrincipal(MEMBER_ID));
+            accessor.setDestination(destination);
+
+            Message<?> original = message(accessor);
+
+            assertSame(original, interceptor.preSend(original, channel()));
+        }
+        assertEquals(0, roomRepository.findCount);
+    }
+
+    @Test
     @Tag("187-chat-stomp-connection")
     @Tag("AC:187-chat-stomp-connection:AC-8")
     @DisplayName("허용 형식 밖 destination과 0·overflow 방 ID는 COMMON_001이다")

@@ -1,6 +1,7 @@
 package com.ject.documentation;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -11,6 +12,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -52,6 +54,36 @@ class AsyncApiDocumentationTest {
                 .andExpect(status().isOk());
         mockMvc.perform(get("/asyncapi/css/global.min.css"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @Tag("200-chat-message-send")
+    @Tag("AC:200-chat-message-send:AC-11")
+    void documentsImplementedMessageSendScopeInSourceAndGeneratedUi() throws Exception {
+        String source = mockMvc.perform(get("/asyncapi/chat-v1.yaml"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertSectionStatus(source, "chatMessageCommand:", "readPositionCommand:", "implemented");
+        assertSectionStatus(source, "chatCommandErrors:", "operations:", "implemented");
+        assertSectionStatus(source, "receiveChatMessageCommand:", "receiveReadPositionCommand:", "implemented");
+        assertSectionStatus(source, "sendChatCommandErrors:", "components:", "implemented");
+
+        String generatedUi = mockMvc.perform(get("/asyncapi/js/app.js"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(generatedUi.contains("receiveChatMessageCommand"));
+        assertTrue(generatedUi.contains("\"x-implementation-status\": \"implemented\""));
+    }
+
+    private static void assertSectionStatus(
+            String source, String sectionStart, String nextSectionStart, String expectedStatus) {
+        int startIndex = source.indexOf(sectionStart);
+        int endIndex = source.indexOf(nextSectionStart, startIndex + sectionStart.length());
+        assertTrue(startIndex >= 0 && endIndex > startIndex, sectionStart + " 문서 구간이 없다");
+        String section = source.substring(startIndex, endIndex);
+        assertTrue(section.contains("x-implementation-status: " + expectedStatus),
+                sectionStart + " 구현 상태가 " + expectedStatus + "가 아니다");
     }
 
     @SpringBootConfiguration

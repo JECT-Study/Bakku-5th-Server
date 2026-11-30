@@ -62,6 +62,18 @@ public class ChatMessageEntity extends BaseEntity {
     @Column(name = "card_target_id")
     private Long cardTargetId;
 
+    @Column(name = "place_name", length = 100)
+    private String placeName;
+
+    @Column(name = "place_address", length = 255)
+    private String placeAddress;
+
+    @Column(name = "place_latitude")
+    private Double placeLatitude;
+
+    @Column(name = "place_longitude")
+    private Double placeLongitude;
+
     @Column(name = "client_message_id", length = 36)
     private String clientMessageId;
 
@@ -74,6 +86,7 @@ public class ChatMessageEntity extends BaseEntity {
     public ChatMessageEntity(Long id, Long chatRoomId, Long senderUserId, ChatMessageType type, String textContent,
                               Boolean externalTradeDetected, SystemMessageCode systemCode, String systemText,
                               SystemLinkType systemLinkType, Long systemLinkId, CardType cardType, Long cardTargetId,
+                              String placeName, String placeAddress, Double placeLatitude, Double placeLongitude,
                               String clientMessageId, String requestFingerprint) {
         this.id = id;
         this.chatRoomId = chatRoomId;
@@ -87,6 +100,10 @@ public class ChatMessageEntity extends BaseEntity {
         this.systemLinkId = systemLinkId;
         this.cardType = cardType;
         this.cardTargetId = cardTargetId;
+        this.placeName = placeName;
+        this.placeAddress = placeAddress;
+        this.placeLatitude = placeLatitude;
+        this.placeLongitude = placeLongitude;
         this.clientMessageId = clientMessageId;
         this.requestFingerprint = requestFingerprint;
     }

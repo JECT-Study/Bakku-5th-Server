@@ -25,7 +25,8 @@ public class ValidSendMessageValidator implements ConstraintValidator<ValidSendM
         return switch (request.type()) {
             case TEXT -> validateText(request, context);
             case IMAGE -> validateImage(request, context);
-            case PLACE, SYSTEM, CARD -> true;
+            case PLACE -> validatePlace(request, context);
+            case SYSTEM, CARD -> true;
         };
     }
 
@@ -59,6 +60,20 @@ public class ValidSendMessageValidator implements ConstraintValidator<ValidSendM
         }
         if (request.place() != null) {
             valid = reject(context, "place", "IMAGE 메시지는 place를 보낼 수 없습니다.") && valid;
+        }
+        return valid;
+    }
+
+    private boolean validatePlace(SendMessageRequest request, ConstraintValidatorContext context) {
+        boolean valid = true;
+        if (request.place() == null) {
+            valid = reject(context, "place", "PLACE 메시지는 place가 필요합니다.");
+        }
+        if (request.text() != null) {
+            valid = reject(context, "text", "PLACE 메시지는 text를 보낼 수 없습니다.") && valid;
+        }
+        if (request.imageKeys() != null) {
+            valid = reject(context, "imageKeys", "PLACE 메시지는 imageKeys를 보낼 수 없습니다.") && valid;
         }
         return valid;
     }

@@ -3,6 +3,7 @@ package com.ject.chat.application.service;
 import com.ject.chat.application.dto.ChatMemberInfo;
 import com.ject.chat.application.dto.ChatMemberRestriction;
 import com.ject.chat.application.dto.ChatMessageSendType;
+import com.ject.chat.application.dto.ChatPlace;
 import com.ject.chat.application.dto.command.SendChatMessageCommand;
 import com.ject.chat.application.port.ChatMemberPort;
 import com.ject.chat.application.port.ChatMessageImagePort;
@@ -13,6 +14,7 @@ import com.ject.chat.domain.domain.chatroom.ChatParticipantRole;
 import com.ject.chat.domain.domain.chatroom.ChatRoom;
 import com.ject.chat.domain.domain.message.ChatMessage;
 import com.ject.chat.domain.domain.message.ImageContent;
+import com.ject.chat.domain.domain.message.PlaceContent;
 import com.ject.chat.domain.domain.message.TextContent;
 import com.ject.chat.domain.exception.ChatErrorCode;
 import com.ject.chat.domain.exception.ChatException;
@@ -75,19 +77,19 @@ class SendChatMessageHandlerTest {
     void send_nonParticipantAndLeftParticipant_areDistinguished() {
         assertChatError(ChatErrorCode.NOT_CHAT_PARTICIPANT,
                 () -> handler.handle(new SendChatMessageCommand(ROOM_ID, 303L, CLIENT_MESSAGE_ID,
-                        ChatMessageSendType.TEXT, "안녕하세요", null)));
+                        ChatMessageSendType.TEXT, "안녕하세요", null, null)));
 
         roomRepository.room = room(NOW, null, true, null);
         assertChatError(ChatErrorCode.ALREADY_LEFT, () -> handler.handle(textCommand("안녕하세요")));
     }
 
     @ParameterizedTest
-    @EnumSource(value = ChatMessageSendType.class, names = {"PLACE", "SYSTEM", "CARD"})
-    @DisplayName("PLACE·SYSTEM·CARD는 CHAT_006이고 부수효과가 없다")
+    @EnumSource(value = ChatMessageSendType.class, names = {"SYSTEM", "CARD"})
+    @DisplayName("SYSTEM·CARD는 CHAT_006이고 부수효과가 없다")
     void send_unsendableType_throwsChat006(ChatMessageSendType type) {
         assertChatError(ChatErrorCode.UNSENDABLE_MESSAGE_TYPE,
                 () -> handler.handle(new SendChatMessageCommand(ROOM_ID, SENDER_ID, CLIENT_MESSAGE_ID,
-                        type, null, null)));
+                        type, null, null, null)));
 
         assertEquals(0, messageRepository.saveCount);
         assertEquals(0, imagePort.attachCount);
@@ -148,6 +150,40 @@ class SendChatMessageHandlerTest {
         assertEquals(List.of("chat/tmp/101/b.jpg", "chat/tmp/101/a.jpg"), imagePort.requestedKeys);
         ImageContent content = assertInstanceOf(ImageContent.class, messageRepository.messages.getFirst().getContent());
         assertEquals(List.of("chat/5/b.jpg", "chat/5/a.jpg"), content.imageUrls());
+    }
+
+    @Test
+    @Tag("200-chat-message-send")
+    @Tag("AC:200-chat-message-send:AC-5")
+    @DisplayName("PLACE를 한 번 저장하고 발신자 읽음 위치와 알림을 갱신한다")
+    void send_place_savesMessageAndAdvancesSenderReadPosition() {
+        Long messageId = handler.handle(placeCommand("홍대입구역", "서울 마포구", 37.5571, 126.9245));
+
+        assertEquals(501L, messageId);
+        assertEquals(1, messageRepository.saveCount);
+        PlaceContent content = assertInstanceOf(PlaceContent.class, messageRepository.messages.getFirst().getContent());
+        assertEquals("홍대입구역", content.name());
+        assertEquals("서울 마포구", content.address());
+        assertEquals(37.5571, content.latitude());
+        assertEquals(126.9245, content.longitude());
+        assertEquals(501L, roomRepository.room.currentParticipantOf(SENDER_ID).getLastReadMessageId());
+        assertEquals(1, eventPublisher.events.size());
+    }
+
+    @Test
+    @Tag("200-chat-message-send")
+    @Tag("AC:200-chat-message-send:AC-8")
+    @DisplayName("같은 PLACE 재전송은 한 행으로 수렴하고 다른 좌표 재사용은 CHAT_012다")
+    void send_placeRetry_isIdempotentAndRejectsChangedCoordinates() {
+        Long first = handler.handle(placeCommand("홍대입구역", null, 37.5571, 126.9245));
+        Long second = handler.handle(placeCommand("홍대입구역", null, 37.5571, 126.9245));
+
+        assertEquals(first, second);
+        assertEquals(1, messageRepository.saveCount);
+        assertEquals(1, roomRepository.saveCount);
+        assertEquals(1, eventPublisher.events.size());
+        assertChatError(ChatErrorCode.CLIENT_MESSAGE_CONFLICT,
+                () -> handler.handle(placeCommand("홍대입구역", null, 37.5572, 126.9245)));
     }
 
     @Test
@@ -282,12 +318,19 @@ class SendChatMessageHandlerTest {
     }
 
     private static SendChatMessageCommand textCommand(String text) {
-        return new SendChatMessageCommand(ROOM_ID, SENDER_ID, CLIENT_MESSAGE_ID, ChatMessageSendType.TEXT, text, null);
+        return new SendChatMessageCommand(ROOM_ID, SENDER_ID, CLIENT_MESSAGE_ID, ChatMessageSendType.TEXT,
+                text, null, null);
     }
 
     private static SendChatMessageCommand imageCommand(List<String> imageKeys) {
         return new SendChatMessageCommand(ROOM_ID, SENDER_ID, CLIENT_MESSAGE_ID, ChatMessageSendType.IMAGE,
-                null, imageKeys);
+                null, imageKeys, null);
+    }
+
+    private static SendChatMessageCommand placeCommand(String name, String address,
+                                                        double latitude, double longitude) {
+        return new SendChatMessageCommand(ROOM_ID, SENDER_ID, CLIENT_MESSAGE_ID, ChatMessageSendType.PLACE,
+                null, null, new ChatPlace(name, address, latitude, longitude));
     }
 
     private static ChatRoom room(Instant senderLeftAt, Instant counterpartLeftAt,
