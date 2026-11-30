@@ -103,6 +103,8 @@ class AuthenticationFilterTest {
                 request("POST", "/api/v1/auth/kakao/login"),
                 request("POST", "/api/v1/dev/tokens"),
                 request("GET", "/swagger-ui/index.html"),
+                request("GET", "/asyncapi/index.html"),
+                request("GET", "/asyncapi/chat-v1.yaml"),
                 request("OPTIONS", "/api/v1/members/me"))) {
             // given
             MockFilterChain chain = new MockFilterChain();

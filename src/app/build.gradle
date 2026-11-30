@@ -32,4 +32,5 @@ dependencies {
     runtimeOnly project(':example-infrastructure')
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 }
