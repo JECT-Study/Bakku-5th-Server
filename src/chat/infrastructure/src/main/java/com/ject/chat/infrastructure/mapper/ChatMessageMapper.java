@@ -4,6 +4,7 @@ import com.ject.chat.domain.domain.message.CardContent;
 import com.ject.chat.domain.domain.message.ChatMessage;
 import com.ject.chat.domain.domain.message.ChatMessageContent;
 import com.ject.chat.domain.domain.message.ImageContent;
+import com.ject.chat.domain.domain.message.PlaceContent;
 import com.ject.chat.domain.domain.message.SystemContent;
 import com.ject.chat.domain.domain.message.TextContent;
 import com.ject.chat.infrastructure.entity.ChatMessageEntity;
@@ -29,6 +30,10 @@ public class ChatMessageMapper {
             case ImageContent ignored -> {
                 // 이미지 목록은 별도 자식 행(ChatMessageImageEntity)에 저장한다
             }
+            case PlaceContent place -> builder.placeName(place.name())
+                    .placeAddress(place.address())
+                    .placeLatitude(place.latitude())
+                    .placeLongitude(place.longitude());
             case SystemContent system -> builder.systemCode(system.code())
                     .systemText(system.text())
                     .systemLinkType(system.linkType())
@@ -71,6 +76,8 @@ public class ChatMessageMapper {
                     .sorted(Comparator.comparingInt(ChatMessageImageEntity::getSortOrder))
                     .map(ChatMessageImageEntity::getImageUrl)
                     .toList());
+            case PLACE -> new PlaceContent(entity.getPlaceName(), entity.getPlaceAddress(),
+                    entity.getPlaceLatitude(), entity.getPlaceLongitude());
             case SYSTEM -> new SystemContent(entity.getSystemCode(), entity.getSystemText(),
                     entity.getSystemLinkType(), entity.getSystemLinkId());
             case CARD -> new CardContent(entity.getCardType(), entity.getCardTargetId());

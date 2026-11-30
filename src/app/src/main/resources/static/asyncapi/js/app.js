@@ -5,7 +5,7 @@
   "info": {
     "title": "Bakku Chat WebSocket/STOMP API",
     "version": "1.0.0",
-    "description": "바꾸 1:1 채팅의 WebSocket/STOMP 공개 계약이다.\n\n`/ws` transport와 CONNECT 인증·방별 구독은 구현되어 있다. SEND 명령,\n사용자 전역 구독, 명령 오류 구독과 실제 이벤트 발행은 후속 이슈의 구현 계약이며\n각 operation의 `x-implementation-status`로 상태를 구분한다.\n\nSTOMP CONNECT native header에 `Authorization: Bearer {accessToken}`을 정확히 하나 보낸다.\nHTTP WebSocket handshake 성공이 아니라 STOMP `CONNECTED` 수신을 인증 성공으로 본다.\n",
+    "description": "바꾸 1:1 채팅의 WebSocket/STOMP 공개 계약이다.\n\n`/ws` transport, CONNECT 인증, 방별 구독, 메시지 전송(TEXT·IMAGE·PLACE) SEND 명령,\n명령 오류(`/user/queue/chat-errors`) 구독·전송, `MESSAGE_CREATED` 방 이벤트 발행은\n구현되어 있다. 읽음 위치 SEND, 사용자 전역 목록 구독의 실제 이벤트 발행,\n`MESSAGE_CREATED` 외 방 이벤트는 후속 이슈의 구현 계약이며 각 channel·operation의\n`x-implementation-status`로 상태를 구분한다.\n\nSTOMP CONNECT native header에 `Authorization: Bearer {accessToken}`을 정확히 하나 보낸다.\nHTTP WebSocket handshake 성공이 아니라 STOMP `CONNECTED` 수신을 인증 성공으로 본다.\n",
     "tags": [
       {
         "name": "connection",
@@ -237,7 +237,7 @@
         }
       },
       "x-stomp-command": "SEND",
-      "x-implementation-status": "planned",
+      "x-implementation-status": "implemented",
       "x-parser-unique-object-id": "chatMessageCommand"
     },
     "readPositionCommand": {
@@ -811,7 +811,7 @@
       },
       "x-stomp-command": "SUBSCRIBE",
       "x-implementation-status": "partial",
-      "x-implemented-scope": "구독 destination과 현재 참여 권한 검증만 구현됨",
+      "x-implemented-scope": "구독 destination·현재 참여 권한 검증과 messageCreatedEvent 발행만 구현됨",
       "x-parser-unique-object-id": "roomEvents"
     },
     "userChatEvents": {
@@ -1047,7 +1047,8 @@
         }
       },
       "x-stomp-command": "SUBSCRIBE",
-      "x-implementation-status": "planned",
+      "x-implementation-status": "partial",
+      "x-implemented-scope": "인증 Principal만 있으면 구독 허용. 목록 이벤트 발행은 미구현",
       "x-parser-unique-object-id": "userChatEvents"
     },
     "chatCommandErrors": {
@@ -1158,7 +1159,7 @@
         }
       },
       "x-stomp-command": "SUBSCRIBE",
-      "x-implementation-status": "planned",
+      "x-implementation-status": "implemented",
       "x-parser-unique-object-id": "chatCommandErrors"
     }
   },
@@ -1180,7 +1181,7 @@
           "name": "command"
         }
       ],
-      "x-implementation-status": "planned",
+      "x-implementation-status": "implemented",
       "x-success-event": "MESSAGE_CREATED",
       "x-parser-unique-object-id": "receiveChatMessageCommand"
     },
@@ -1225,7 +1226,8 @@
           "name": "room-event"
         }
       ],
-      "x-implementation-status": "planned",
+      "x-implementation-status": "partial",
+      "x-implemented-scope": "messageCreatedEvent만 저장 트랜잭션 커밋 뒤 발행됨",
       "x-parser-unique-object-id": "sendRoomEvents"
     },
     "sendUserChatEvents": {
@@ -1265,7 +1267,7 @@
           "name": "command"
         }
       ],
-      "x-implementation-status": "planned",
+      "x-implementation-status": "implemented",
       "x-parser-unique-object-id": "sendChatCommandErrors"
     }
   },

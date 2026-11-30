@@ -27,6 +27,8 @@ public class ChatStompAccessInterceptor implements ChannelInterceptor {
 
     private static final String BEARER = "Bearer ";
     private static final Pattern CHAT_ROOM_DESTINATION = Pattern.compile("^/user/queue/chat-rooms/([1-9][0-9]*)$");
+    private static final String CHAT_ERRORS_DESTINATION = "/user/queue/chat-errors";
+    private static final String CHAT_ROOMS_LIST_DESTINATION = "/user/queue/chat-rooms";
 
     private final AuthenticateChatConnectionHandler authenticateChatConnectionHandler;
     private final AuthorizeChatSubscriptionHandler authorizeChatSubscriptionHandler;
@@ -59,9 +61,20 @@ public class ChatStompAccessInterceptor implements ChannelInterceptor {
         if (!(user instanceof ChatMemberPrincipal principal)) {
             throw new ChatStompException(CommonErrorCode.TOKEN_MISSING);
         }
-        Long chatRoomId = chatRoomIdOf(accessor.getDestination());
+        String destination = accessor.getDestination();
+        if (isPersonalDestination(destination)) {
+            return message;
+        }
+        Long chatRoomId = chatRoomIdOf(destination);
         authorizeChatSubscriptionHandler.authorize(principal.memberId(), chatRoomId);
         return message;
+    }
+
+    /**
+     * 오류·사용자 전역 destination은 인증 Principal만 있으면 방 조회 없이 구독을 허용한다 (#200, AC-2, D-3)
+     */
+    private static boolean isPersonalDestination(String destination) {
+        return CHAT_ERRORS_DESTINATION.equals(destination) || CHAT_ROOMS_LIST_DESTINATION.equals(destination);
     }
 
     /**

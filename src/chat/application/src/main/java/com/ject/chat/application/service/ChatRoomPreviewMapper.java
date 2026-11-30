@@ -14,6 +14,7 @@ public class ChatRoomPreviewMapper {
         return switch (row.lastMessageType()) {
             case TEXT -> row.lastMessageText();
             case IMAGE -> "사진";
+            case PLACE -> "장소";
             case SYSTEM -> row.lastMessageSystemText();
             case CARD -> cardPreview(row.lastMessageCardType(), row.viewerIsRequester());
         };

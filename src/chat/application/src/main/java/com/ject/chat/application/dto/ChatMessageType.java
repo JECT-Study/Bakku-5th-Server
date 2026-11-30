@@ -6,6 +6,7 @@ package com.ject.chat.application.dto;
 public enum ChatMessageType {
     TEXT,
     IMAGE,
+    PLACE,
     SYSTEM,
     CARD
 }

@@ -28,9 +28,13 @@ npx --yes @asyncapi/cli@5.0.7 generate fromTemplate \
 | STOMP CONNECT Bearer 인증 | 구현됨 |
 | `/user/queue/chat-rooms/{chatRoomId}` 구독과 현재 참여 권한 검사 | 구현됨 |
 | STOMP ERROR header/body와 오류 후 연결 종료 | 구현됨 |
-| 메시지·읽음 SEND handler | 후속 구현 예정 |
-| 방 이벤트 실제 발행 | 후속 구현 예정 |
-| 사용자 채팅 목록·명령 오류 구독 | 후속 구현 예정 |
+| 메시지 SEND handler (TEXT·IMAGE·PLACE) | 구현됨 |
+| 읽음 위치 SEND handler | 후속 구현 예정 |
+| `/user/queue/chat-errors` 구독·명령 오류 전송 | 구현됨 |
+| `MESSAGE_CREATED` 방 이벤트 발행 | 구현됨 |
+| `MESSAGE_CREATED` 외 방 이벤트 실제 발행 | 후속 구현 예정 |
+| `/user/queue/chat-rooms` 목록 구독 허용 | 구현됨 (이벤트 발행은 미구현) |
+| 사용자 채팅 목록 이벤트 실제 발행 | 후속 구현 예정 |
 
 문서에 `planned`로 표시된 destination을 현재 서버에 보내면 정상 동작한다고 가정하면 안 된다. 이 문서는 후속 WebSocket 기능이 따라야 할 확정 공개 계약이다.
 

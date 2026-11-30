@@ -1,10 +1,22 @@
 package com.ject.chat.api.websocket;
 
 import com.ject.chat.api.config.ChatWebSocketConfig;
+import com.ject.chat.api.dto.event.ChatRoomEvent;
+import com.ject.chat.api.dto.enums.MessageType;
+import com.ject.chat.api.dto.request.ChatMessageStompRequest;
+import com.ject.chat.application.dto.ChatMessageDeliveryResult;
+import com.ject.chat.application.dto.ChatMessageResult;
+import com.ject.chat.application.dto.ChatMessageType;
+import com.ject.chat.application.dto.TextMessageContentResult;
 import com.ject.chat.application.service.AuthenticateChatConnectionHandler;
 import com.ject.chat.application.service.AuthorizeChatSubscriptionHandler;
 import com.ject.chat.domain.exception.ChatErrorCode;
+import com.ject.chat.domain.exception.ChatException;
+import com.ject.common.core.cqrs.command.CommandBus;
+import com.ject.common.core.cqrs.query.QueryBus;
 import com.ject.common.core.exception.CommonErrorCode;
+import com.ject.common.core.time.ServiceTime;
+import com.ject.common.web.image.ImageUrlResolver;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -19,6 +31,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
@@ -31,7 +44,10 @@ import org.springframework.web.socket.messaging.WebSocketStompClient;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.lang.reflect.Type;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -42,6 +58,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
@@ -66,6 +83,12 @@ class ChatWebSocketIntegrationTest {
     private AuthorizeChatSubscriptionHandler authorizeHandler;
 
     @Autowired
+    private CommandBus commandBus;
+
+    @Autowired
+    private QueryBus queryBus;
+
+    @Autowired
     private SimpUserRegistry userRegistry;
 
     private WebSocketStompClient stompClient;
@@ -73,10 +96,11 @@ class ChatWebSocketIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        reset(authenticateHandler, authorizeHandler);
+        reset(authenticateHandler, authorizeHandler, commandBus, queryBus);
         when(authenticateHandler.authenticate("valid-token")).thenReturn(MEMBER_ID);
         doNothing().when(authorizeHandler).authorize(MEMBER_ID, 5L);
         stompClient = new WebSocketStompClient(new StandardWebSocketClient());
+        stompClient.setMessageConverter(new JacksonJsonMessageConverter(JsonMapper.builder().build()));
         stompClient.start();
     }
 
@@ -100,8 +124,8 @@ class ChatWebSocketIntegrationTest {
         StompSession.Subscription subscription = first.subscribe(DESTINATION, discardFrames());
 
         verify(authenticateHandler).authenticate("valid-token");
-        verify(authorizeHandler).authorize(MEMBER_ID, 5L);
         await(() -> subscriptionCount() == 1);
+        verify(authorizeHandler).authorize(MEMBER_ID, 5L);
 
         subscription.unsubscribe();
         await(() -> subscriptionCount() == 0);
@@ -169,6 +193,46 @@ class ChatWebSocketIntegrationTest {
         await(() -> userRegistry.getUser(MEMBER_ID.toString()) == null);
     }
 
+    @Test
+    @Tag("200-chat-message-send")
+    @Tag("AC:200-chat-message-send:AC-1")
+    @Tag("AC:200-chat-message-send:AC-6")
+    @DisplayName("실제 STOMP SEND 성공은 개인 채팅방 destination으로 MESSAGE_CREATED를 전달한다")
+    void sendMessage_success_deliversMessageCreatedFrame() throws Exception {
+        when(commandBus.send(any())).thenReturn(501L);
+        when(queryBus.send(any())).thenReturn(delivery());
+        StompSession session = connect("valid-token");
+        CapturingFrameHandler<ChatRoomEvent> handler = new CapturingFrameHandler<>(ChatRoomEvent.class);
+        session.subscribe(DESTINATION, handler);
+        await(() -> subscriptionCount() == 1);
+
+        session.send("/app/chat-rooms/5/messages", requestPayload());
+
+        assertTrue(handler.await());
+        ChatRoomEvent<?> event = handler.payload;
+        assertEquals("MESSAGE_CREATED", event.type().name());
+        assertEquals(5L, event.chatRoomId());
+    }
+
+    @Test
+    @Tag("200-chat-message-send")
+    @Tag("AC:200-chat-message-send:AC-9")
+    @DisplayName("실제 STOMP SEND 도메인 실패는 개인 오류 frame을 보내고 연결을 유지한다")
+    void sendMessage_domainFailure_deliversErrorWithoutDisconnect() throws Exception {
+        when(commandBus.send(any())).thenThrow(new ChatException(ChatErrorCode.COUNTERPART_LEFT));
+        StompSession session = connect("valid-token");
+        CapturingFrameHandler<ChatCommandErrorResponse> handler =
+                new CapturingFrameHandler<>(ChatCommandErrorResponse.class);
+        session.subscribe("/user/queue/chat-errors", handler);
+        await(() -> subscriptionCount() == 1);
+
+        session.send("/app/chat-rooms/5/messages", requestPayload());
+
+        assertTrue(handler.await());
+        assertEquals("CHAT_004", handler.payload.code());
+        assertTrue(session.isConnected());
+    }
+
     private StompSession connect(String accessToken) throws Exception {
         return connect(accessToken, new StompSessionHandlerAdapter() { });
     }
@@ -188,6 +252,24 @@ class ChatWebSocketIntegrationTest {
         StompHeaders connectHeaders = new StompHeaders();
         connectHeaders.add("Authorization", "Bearer " + accessToken);
         return connectHeaders;
+    }
+
+    private static ChatMessageStompRequest requestPayload() {
+        return new ChatMessageStompRequest(
+                "01933f5e-7b2a-7000-8000-000000000001",
+                "01933f5e-7b2a-7000-8000-000000000002",
+                MessageType.TEXT,
+                "내일 3시 어떠세요?",
+                null,
+                null);
+    }
+
+    private static ChatMessageDeliveryResult delivery() {
+        return new ChatMessageDeliveryResult(new ChatMessageResult(
+                501L, 5L, MEMBER_ID, ChatMessageType.TEXT,
+                new TextMessageContentResult("내일 3시 어떠세요?", false),
+                "01933f5e-7b2a-7000-8000-000000000002",
+                Instant.parse("2026-11-30T05:31:00Z")), List.of(MEMBER_ID));
     }
 
     private int sessionCount() {
@@ -244,9 +326,34 @@ class ChatWebSocketIntegrationTest {
         }
     }
 
+    private static final class CapturingFrameHandler<T> implements StompFrameHandler {
+        private final CountDownLatch latch = new CountDownLatch(1);
+        private final Class<T> payloadType;
+        private volatile T payload;
+
+        private CapturingFrameHandler(Class<T> payloadType) {
+            this.payloadType = payloadType;
+        }
+
+        @Override
+        public Type getPayloadType(StompHeaders headers) {
+            return payloadType;
+        }
+
+        @Override
+        public void handleFrame(StompHeaders headers, Object payload) {
+            this.payload = payloadType.cast(payload);
+            latch.countDown();
+        }
+
+        private boolean await() throws InterruptedException {
+            return latch.await(3, TimeUnit.SECONDS);
+        }
+    }
+
     @SpringBootConfiguration
     @EnableAutoConfiguration
-    @Import({ChatWebSocketConfig.class, TestBeans.class})
+    @Import({ChatWebSocketConfig.class, ChatMessageStompController.class, TestBeans.class})
     static class TestApplication {
     }
 
@@ -273,6 +380,34 @@ class ChatWebSocketIntegrationTest {
         @Bean
         ChatStompErrorHandler chatStompErrorHandler() {
             return new ChatStompErrorHandler(JsonMapper.builder().build());
+        }
+
+        @Bean
+        CommandBus commandBus() {
+            return org.mockito.Mockito.mock(CommandBus.class);
+        }
+
+        @Bean
+        QueryBus queryBus() {
+            return org.mockito.Mockito.mock(QueryBus.class);
+        }
+
+        @Bean
+        ChatEventMetadataFactory chatEventMetadataFactory() {
+            ServiceTime serviceTime = new ServiceTime(Clock.fixed(
+                    Instant.parse("2026-11-30T05:31:00Z"), ZoneId.of("Asia/Seoul")));
+            return new ChatEventMetadataFactory(serviceTime);
+        }
+
+        @Bean
+        ChatCommandErrorResponseFactory chatCommandErrorResponseFactory(
+                ChatEventMetadataFactory metadataFactory) {
+            return new ChatCommandErrorResponseFactory(metadataFactory, JsonMapper.builder().build());
+        }
+
+        @Bean
+        ImageUrlResolver imageUrlResolver() {
+            return new ImageUrlResolver("https://cdn.example");
         }
     }
 }

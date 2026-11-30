@@ -64,6 +64,19 @@ public class ChatMessage {
     }
 
     /**
+     * 참여자가 보낸 PLACE 메시지를 만든다. fingerprint는 장소 필드의 정규 표현으로 계산한다
+     */
+    public static ChatMessage createPlace(Long chatRoomId, Long senderUserId, String clientMessageId,
+                                           PlaceContent content) {
+        validateUserMessage(chatRoomId, senderUserId, content);
+        String fingerprint = ChatMessageRequestFingerprint.compute(chatRoomId, ChatMessageType.PLACE.name(),
+                ChatMessageRequestFingerprint.canonicalizePlace(content.name(), content.address(),
+                        content.latitude(), content.longitude()));
+        return new ChatMessage(null, chatRoomId, senderUserId, ChatMessageType.PLACE, content, clientMessageId,
+                fingerprint, null, null);
+    }
+
+    /**
      * 서버가 만드는 SYSTEM 메시지를 만든다. sender와 clientMessageId는 가지지 않는다
      */
     public static ChatMessage createSystem(Long chatRoomId, SystemContent content) {
@@ -131,6 +144,7 @@ public class ChatMessage {
         boolean matches = switch (type) {
             case TEXT -> content instanceof TextContent;
             case IMAGE -> content instanceof ImageContent;
+            case PLACE -> content instanceof PlaceContent;
             case SYSTEM -> content instanceof SystemContent;
             case CARD -> content instanceof CardContent;
         };

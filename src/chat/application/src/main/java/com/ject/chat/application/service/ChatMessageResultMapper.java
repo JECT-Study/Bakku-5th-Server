@@ -8,12 +8,14 @@ import com.ject.chat.application.dto.ChatMessageSystemCode;
 import com.ject.chat.application.dto.ChatMessageSystemLinkType;
 import com.ject.chat.application.dto.ChatMessageType;
 import com.ject.chat.application.dto.ImageMessageContentResult;
+import com.ject.chat.application.dto.PlaceMessageContentResult;
 import com.ject.chat.application.dto.SystemMessageContentResult;
 import com.ject.chat.application.dto.TextMessageContentResult;
 import com.ject.chat.domain.domain.message.CardContent;
 import com.ject.chat.domain.domain.message.ChatMessage;
 import com.ject.chat.domain.domain.message.ChatMessageContent;
 import com.ject.chat.domain.domain.message.ImageContent;
+import com.ject.chat.domain.domain.message.PlaceContent;
 import com.ject.chat.domain.domain.message.SystemContent;
 import com.ject.chat.domain.domain.message.TextContent;
 
@@ -41,6 +43,8 @@ final class ChatMessageResultMapper {
         return switch (content) {
             case TextContent text -> new TextMessageContentResult(text.text(), text.externalTradeDetected());
             case ImageContent image -> new ImageMessageContentResult(image.imageUrls());
+            case PlaceContent place -> new PlaceMessageContentResult(place.name(), place.address(),
+                    place.latitude(), place.longitude());
             case SystemContent system -> new SystemMessageContentResult(
                     mapEnum(system.code(), ChatMessageSystemCode.class),
                     system.text(),

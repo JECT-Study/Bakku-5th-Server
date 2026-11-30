@@ -8,6 +8,7 @@ import com.ject.chat.application.dto.CardMessageContentResult;
 import com.ject.chat.application.dto.ChatMessageContentResult;
 import com.ject.chat.application.dto.ChatMessageResult;
 import com.ject.chat.application.dto.ImageMessageContentResult;
+import com.ject.chat.application.dto.PlaceMessageContentResult;
 import com.ject.chat.application.dto.SystemMessageContentResult;
 import com.ject.chat.application.dto.TextMessageContentResult;
 import com.ject.common.web.image.ImageUrlResolver;
@@ -69,6 +70,8 @@ public record MessageResponse(
                     new TextMessageContent(text.text(), text.externalTradeDetected());
             case ImageMessageContentResult image ->
                     new ImageMessageContent(resolveImageUrls(image.imageUrls(), imageUrlResolver));
+            case PlaceMessageContentResult place ->
+                    new PlaceMessageContent(place.name(), place.address(), place.latitude(), place.longitude());
             case SystemMessageContentResult system -> new SystemMessageContent(
                     EnumMapper.map(system.code(), SystemMessageCode.class),
                     system.text(),

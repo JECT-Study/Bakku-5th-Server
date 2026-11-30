@@ -2,6 +2,7 @@ package com.ject.chat.application.service;
 
 import com.ject.chat.application.dto.ChatInputDisabledReason;
 import com.ject.chat.application.dto.ChatMessageSendType;
+import com.ject.chat.application.dto.ChatPlace;
 import com.ject.chat.application.dto.command.SendChatMessageCommand;
 import com.ject.chat.application.port.ChatMessageImagePort;
 import com.ject.chat.application.port.ChatMessageImageRejectedException;
@@ -11,6 +12,7 @@ import com.ject.chat.domain.domain.chatroom.ChatRoom;
 import com.ject.chat.domain.domain.message.ChatMessage;
 import com.ject.chat.domain.domain.message.ChatMessageRequestFingerprint;
 import com.ject.chat.domain.domain.message.ImageContent;
+import com.ject.chat.domain.domain.message.PlaceContent;
 import com.ject.chat.domain.domain.message.TextContent;
 import com.ject.chat.domain.exception.ChatErrorCode;
 import com.ject.chat.domain.exception.ChatException;
@@ -48,7 +50,8 @@ public class SendChatMessageHandler implements CommandHandler<SendChatMessageCom
     @Override
     @Transactional
     public Long handle(SendChatMessageCommand command) {
-        if (command.type() != ChatMessageSendType.TEXT && command.type() != ChatMessageSendType.IMAGE) {
+        if (command.type() != ChatMessageSendType.TEXT && command.type() != ChatMessageSendType.IMAGE
+                && command.type() != ChatMessageSendType.PLACE) {
             throw new ChatException(ChatErrorCode.UNSENDABLE_MESSAGE_TYPE);
         }
 
@@ -90,11 +93,7 @@ public class SendChatMessageHandler implements CommandHandler<SendChatMessageCom
             registerCompensationOnRollback(command.chatRoomId(), finalKeys, imagesCompensated);
         }
 
-        ChatMessage message = isImage
-                ? ChatMessage.createImage(command.chatRoomId(), command.senderUserId(), command.clientMessageId(),
-                        new ImageContent(finalKeys), incomingFingerprint)
-                : ChatMessage.createText(command.chatRoomId(), command.senderUserId(), command.clientMessageId(),
-                        new TextContent(command.text(), false));
+        ChatMessage message = createMessage(command, finalKeys, incomingFingerprint);
 
         ChatMessage saved;
         try {
@@ -119,6 +118,28 @@ public class SendChatMessageHandler implements CommandHandler<SendChatMessageCom
             compensateImagesOnce(isImage, command.chatRoomId(), finalKeys, imagesCompensated, failure);
             throw failure;
         }
+    }
+
+    /**
+     * TEXT·PLACE는 요청 내용으로 바로 fingerprint를 계산한다. IMAGE는 Handler가 이미 확정한 final key와
+     * 호출자가 넘긴 fingerprint(임시 key 기준)를 그대로 쓴다
+     */
+    private static ChatMessage createMessage(SendChatMessageCommand command, List<String> finalKeys,
+                                              String incomingFingerprint) {
+        return switch (command.type()) {
+            case TEXT -> ChatMessage.createText(command.chatRoomId(), command.senderUserId(),
+                    command.clientMessageId(), new TextContent(command.text(), false));
+            case IMAGE -> ChatMessage.createImage(command.chatRoomId(), command.senderUserId(),
+                    command.clientMessageId(), new ImageContent(finalKeys), incomingFingerprint);
+            case PLACE -> ChatMessage.createPlace(command.chatRoomId(), command.senderUserId(),
+                    command.clientMessageId(), toPlaceContent(command.place()));
+            case SYSTEM, CARD ->
+                    throw new IllegalStateException("SYSTEM·CARD는 신규 전송 대상이 아닙니다.");
+        };
+    }
+
+    private static PlaceContent toPlaceContent(ChatPlace place) {
+        return new PlaceContent(place.name(), place.address(), place.latitude(), place.longitude());
     }
 
     private List<String> attachImages(SendChatMessageCommand command) {
@@ -194,9 +215,13 @@ public class SendChatMessageHandler implements CommandHandler<SendChatMessageCom
     }
 
     private static String fingerprintOfCommand(SendChatMessageCommand command) {
-        String payload = command.type() == ChatMessageSendType.IMAGE
-                ? ChatMessageRequestFingerprint.canonicalizeKeys(command.imageKeys())
-                : command.text();
+        String payload = switch (command.type()) {
+            case TEXT -> command.text();
+            case IMAGE -> ChatMessageRequestFingerprint.canonicalizeKeys(command.imageKeys());
+            case PLACE -> ChatMessageRequestFingerprint.canonicalizePlace(command.place().name(),
+                    command.place().address(), command.place().latitude(), command.place().longitude());
+            case SYSTEM, CARD -> throw new IllegalStateException("SYSTEM·CARD는 멱등 비교 대상이 아닙니다.");
+        };
         return ChatMessageRequestFingerprint.compute(command.chatRoomId(), command.type().name(), payload);
     }
 
@@ -207,7 +232,9 @@ public class SendChatMessageHandler implements CommandHandler<SendChatMessageCom
         String payload = switch (existing.getContent()) {
             case TextContent text -> text.text();
             case ImageContent image -> ChatMessageRequestFingerprint.canonicalizeKeys(image.imageUrls());
-            default -> throw new IllegalStateException("TEXT·IMAGE만 멱등 재요청 대상입니다.");
+            case PlaceContent place -> ChatMessageRequestFingerprint.canonicalizePlace(place.name(),
+                    place.address(), place.latitude(), place.longitude());
+            default -> throw new IllegalStateException("TEXT·IMAGE·PLACE만 멱등 재요청 대상입니다.");
         };
         return ChatMessageRequestFingerprint.compute(existing.getChatRoomId(), existing.getType().name(), payload);
     }

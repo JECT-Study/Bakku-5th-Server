@@ -7,6 +7,7 @@ import jakarta.validation.Validator;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -75,6 +76,18 @@ class SendMessageRequestValidationTest {
                 fields(request(UUID_V7, MessageType.IMAGE, "금지", List.of("a"), null)));
         assertEquals(Set.of("place"),
                 fields(request(UUID_V7, MessageType.IMAGE, null, List.of("a"), place())));
+    }
+
+    @Test
+    @Tag("200-chat-message-send")
+    @Tag("AC:200-chat-message-send:AC-3")
+    @DisplayName("PLACE는 유효한 place 단독 조합만 허용한다")
+    void validate_place_requiresPlaceAndRejectsOtherFields() {
+        assertTrue(fields(request(UUID_V7, MessageType.PLACE, null, null, place())).isEmpty());
+        assertEquals(Set.of("place"), fields(request(UUID_V7, MessageType.PLACE, null, null, null)));
+        assertEquals(Set.of("text"), fields(request(UUID_V7, MessageType.PLACE, "금지", null, place())));
+        assertEquals(Set.of("imageKeys"), fields(request(UUID_V7, MessageType.PLACE, null,
+                List.of("chat/tmp/a.jpg"), place())));
     }
 
     private static SendMessageRequest request(String clientMessageId, MessageType type, String text,
