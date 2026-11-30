@@ -1,6 +1,7 @@
 package com.ject.user.application;
 
 import com.ject.user.application.exception.InvalidAccessTokenException;
+import com.ject.user.application.query.AccessTokenAuthenticationQuery;
 import com.ject.user.application.service.AuthenticationService;
 import com.ject.user.domain.domain.BirthDate;
 import com.ject.user.domain.domain.Member;
@@ -42,6 +43,19 @@ class AuthenticationServiceTest {
         // when & then
         assertEquals(activeId, authenticationService.authenticate("token-" + activeId));
         assertEquals(restrictedId, authenticationService.authenticate("token-" + restrictedId));
+    }
+
+    @Test
+    @org.junit.jupiter.api.Tag("187-chat-stomp-connection")
+    @org.junit.jupiter.api.Tag("AC:187-chat-stomp-connection:AC-2")
+    @org.junit.jupiter.api.Tag("AC:187-chat-stomp-connection:AC-5")
+    @DisplayName("다른 BC 인증 Query도 기존 액세스 토큰과 회원 상태 정책을 그대로 사용한다")
+    void accessTokenAuthenticationQuery_reusesAuthenticationPolicy() {
+        Long memberId = save("웹소켓회원", MemberStatus.ACTIVE);
+        AccessTokenAuthenticationQuery query = authenticationService;
+
+        assertEquals(memberId, query.authenticate("token-" + memberId));
+        assertThrows(InvalidAccessTokenException.class, () -> query.authenticate("broken"));
     }
 
     @Test
