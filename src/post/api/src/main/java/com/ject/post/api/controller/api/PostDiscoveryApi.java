@@ -47,7 +47,7 @@ public interface PostDiscoveryApi {
             @RequestParam("keyword") @NotBlank @Size(min = 1, max = 30) String keyword,
             @Parameter(description = "생략 시 전체")
             @RequestParam(value = "category", required = false) PostCategory category,
-            @Parameter(description = "검색 결과 화면에서 고른 거점. 생략 시 모든 지역. 홈에서 고른 거점과 따로 보냄")
+            @Parameter(description = "홈에서 고른 거점. 생략 시 모든 지역(홈이 모든 지역일 때)")
             @RequestParam(value = "hub", required = false) PostHub hub,
             @Parameter(description = "true 지금 교환 / false 일반 교환 / 생략 시 모두")
             @RequestParam(value = "nowExchange", required = false) Boolean nowExchange,
