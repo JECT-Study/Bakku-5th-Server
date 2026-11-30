@@ -17,6 +17,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -136,6 +137,36 @@ public class JpaChatRoomListReader implements ChatRoomListReader {
             query.setParameter("excludedIds", excludedCounterpartIds);
         }
         return ((Number) query.getSingleResult()).intValue();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Row> findByChatRoomId(Long viewerId, Long chatRoomId, List<Long> excludedCounterpartIds) {
+        List<String> filters = new ArrayList<>();
+        filters.add("cr.id = :chatRoomId");
+        boolean hasExcluded = hasExcluded(excludedCounterpartIds);
+        if (hasExcluded) {
+            filters.add("cp_counterpart.member_id not in (:excludedIds)");
+        }
+
+        String sql = FIND_PAGE_SQL
+                + filters.stream().map(filter -> " AND " + filter + "\n").collect(Collectors.joining());
+
+        Query query = entityManager.createNativeQuery(sql)
+                .setParameter("viewerId", viewerId)
+                .setParameter("chatRoomId", chatRoomId);
+        if (hasExcluded) {
+            query.setParameter("excludedIds", excludedCounterpartIds);
+        }
+
+        List<Object[]> rows = query.getResultList();
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        if (rows.size() > 1) {
+            throw new IllegalStateException("방 하나에 둘 이상의 목록 행이 조회되었습니다. chatRoomId=" + chatRoomId);
+        }
+        return Optional.of(toRow(rows.get(0)));
     }
 
     private static boolean hasExcluded(List<Long> excludedCounterpartIds) {

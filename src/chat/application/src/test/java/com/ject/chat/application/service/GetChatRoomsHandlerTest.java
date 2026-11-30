@@ -24,6 +24,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -155,6 +156,12 @@ class GetChatRoomsHandlerTest {
         public int sumUnreadCount(Long viewerId, List<Long> excludedCounterpartIds) {
             sumExcludedCounterpartIds = List.copyOf(excludedCounterpartIds);
             return totalUnreadCount;
+        }
+
+        @Override
+        public Optional<Row> findByChatRoomId(Long viewerId, Long chatRoomId,
+                                               List<Long> excludedCounterpartIds) {
+            return Optional.empty();
         }
     }
 

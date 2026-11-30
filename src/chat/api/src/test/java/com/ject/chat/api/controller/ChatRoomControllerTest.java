@@ -156,7 +156,7 @@ class ChatRoomControllerTest {
     @Tag("AC:175-chat-message-read:AC-6")
     @DisplayName("CH-5 로그인 회원과 요청 위치를 Command로 보내 실제 저장 위치와 안 읽은 수를 응답한다")
     void readMessages_sendsAuthenticatedCommandAndMapsResult() throws Exception {
-        commandBus.result = new ReadMessagesResult(5L, 121L, 4);
+        commandBus.result = new ReadMessagesResult(5L, 121L, 4, true);
 
         mockMvc.perform(post("/api/v1/chat-rooms/5/read")
                         .requestAttr(LoginMember.ATTRIBUTE, 101L)
@@ -333,7 +333,7 @@ class ChatRoomControllerTest {
 
     private static class FakeCommandBus implements CommandBus {
         Command<?> received;
-        Object result = new ReadMessagesResult(5L, 119L, 0);
+        Object result = new ReadMessagesResult(5L, 119L, 0, false);
         RuntimeException failure;
         int invocationCount;
 

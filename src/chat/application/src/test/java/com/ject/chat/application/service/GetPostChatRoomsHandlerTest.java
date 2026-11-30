@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -84,6 +85,10 @@ class GetPostChatRoomsHandlerTest {
             return rows;
         }
         @Override public int sumUnreadCount(Long viewerId, List<Long> excludedCounterpartIds) { return 0; }
+        @Override public Optional<Row> findByChatRoomId(Long viewerId, Long chatRoomId,
+                                                        List<Long> excludedCounterpartIds) {
+            return Optional.empty();
+        }
     }
 
     private static class FixedMemberPort implements ChatMemberPort {
