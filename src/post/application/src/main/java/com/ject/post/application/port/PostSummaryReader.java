@@ -13,6 +13,13 @@ public interface PostSummaryReader {
 
     List<Brief> findBriefs(List<Long> ids);
 
+    List<Row> findByAuthor(Long authorId, PostStatus status, Long cursorId, int limit);
+
+    Counts countByAuthor(Long authorId);
+
+    record Counts(long available, long reserved, long completed) {
+    }
+
     record Brief(Long id, Long authorId, PostStatus status, String title, String thumbnailKey) {
     }
 
