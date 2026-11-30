@@ -2,6 +2,7 @@ package com.ject.user.application.service;
 
 import com.ject.user.application.port.AccessTokenProvider;
 import com.ject.user.application.port.MemberRepository;
+import com.ject.user.application.query.AccessTokenAuthenticationQuery;
 import com.ject.user.domain.domain.Member;
 import com.ject.user.domain.exception.MemberBannedException;
 import com.ject.user.domain.exception.MemberNotFoundException;
@@ -13,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @Transactional(readOnly = true)
-public class AuthenticationService {
+public class AuthenticationService implements AccessTokenAuthenticationQuery {
 
     private final AccessTokenProvider accessTokenProvider;
     private final MemberRepository memberRepository;
@@ -29,6 +30,7 @@ public class AuthenticationService {
      * @throws MemberNotFoundException 없는 회원 · 탈퇴한 회원 (MEMBER_201, MB-2와 같음)
      * @throws MemberBannedException   영구 정지 회원 (MEMBER_003)
      */
+    @Override
     public Long authenticate(String accessToken) {
         Long memberId = accessTokenProvider.verify(accessToken);
         Member member = memberRepository.findById(memberId)
