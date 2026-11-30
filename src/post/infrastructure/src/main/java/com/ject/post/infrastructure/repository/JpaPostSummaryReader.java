@@ -8,6 +8,7 @@ import com.ject.post.infrastructure.entity.PostEntity;
 import com.ject.post.infrastructure.entity.PostImageEntity;
 import com.ject.post.infrastructure.jpa.PostImageEntityRepository;
 import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.NumberExpression;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -71,6 +72,44 @@ public class JpaPostSummaryReader implements PostSummaryReader {
                         tuple.get(postEntity.title),
                         tuple.get(postImageEntity.imageKey)))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Row> findByAuthor(Long authorId, PostStatus status, Long cursorId, int limit) {
+        List<PostEntity> posts = queryFactory
+                .selectFrom(postEntity)
+                .where(
+                        postEntity.authorId.eq(authorId),
+                        postEntity.status.eq(status),
+                        idBefore(cursorId))
+                .orderBy(postEntity.id.desc())
+                .limit(limit)
+                .fetch();
+        Map<Long, String> thumbnails = findThumbnails(posts);
+        return posts.stream()
+                .map(post -> toRow(post, thumbnails.get(post.getId())))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Counts countByAuthor(Long authorId) {
+        NumberExpression<Long> count = postEntity.count();
+        Map<PostStatus, Long> counts = queryFactory
+                .select(postEntity.status, count)
+                .from(postEntity)
+                .where(
+                        postEntity.authorId.eq(authorId),
+                        postEntity.status.in(PostStatus.AVAILABLE, PostStatus.RESERVED, PostStatus.COMPLETED))
+                .groupBy(postEntity.status)
+                .fetch()
+                .stream()
+                .collect(Collectors.toMap(tuple -> tuple.get(postEntity.status), tuple -> tuple.get(count)));
+        return new Counts(
+                counts.getOrDefault(PostStatus.AVAILABLE, 0L),
+                counts.getOrDefault(PostStatus.RESERVED, 0L),
+                counts.getOrDefault(PostStatus.COMPLETED, 0L));
     }
 
     private static BooleanExpression exchangeType(Boolean nowExchange, Instant now) {

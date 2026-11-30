@@ -82,6 +82,49 @@ class JpaPostSummaryReaderTest extends PostgresTest {
     }
 
     @Test
+    @DisplayName("작성자별 목록: 그 작성자의 그 상태 글만 최신순, 대표 사진은 1번 사진")
+    void findByAuthor_statusAndAuthor() {
+        Long available1 = insert(PostStatus.AVAILABLE, Hub.HONGDAE, PostCategory.ETC, null);
+        Long reserved = insert(PostStatus.RESERVED, Hub.HONGDAE, PostCategory.ETC, null);
+        insert(PostStatus.DELETED, Hub.HONGDAE, PostCategory.ETC, null);
+        Long otherAuthor = insert(PostStatus.AVAILABLE, Hub.HONGDAE, PostCategory.ETC, null);
+        Long available2 = insert(PostStatus.AVAILABLE, Hub.SINDORIM, PostCategory.IDOL, null);
+        setAuthor(otherAuthor, 8L);
+
+        List<PostSummaryReader.Row> page = reader.findByAuthor(3L, PostStatus.AVAILABLE, null, 10);
+
+        assertEquals(List.of(available2, available1), ids(page));
+        assertEquals("post/" + available2 + "/1.jpg", page.get(0).thumbnailKey());
+        assertEquals(List.of(reserved), ids(reader.findByAuthor(3L, PostStatus.RESERVED, null, 10)));
+        assertEquals(List.of(), ids(reader.findByAuthor(3L, PostStatus.COMPLETED, null, 10)));
+    }
+
+    @Test
+    @DisplayName("작성자별 목록: 커서보다 작은 id부터 limit개")
+    void findByAuthor_cursor() {
+        Long first = insert(PostStatus.AVAILABLE, Hub.HONGDAE, PostCategory.ETC, null);
+        Long second = insert(PostStatus.AVAILABLE, Hub.HONGDAE, PostCategory.ETC, null);
+        Long third = insert(PostStatus.AVAILABLE, Hub.HONGDAE, PostCategory.ETC, null);
+
+        assertEquals(List.of(second), ids(reader.findByAuthor(3L, PostStatus.AVAILABLE, third, 1)));
+        assertEquals(List.of(first), ids(reader.findByAuthor(3L, PostStatus.AVAILABLE, second, 10)));
+    }
+
+    @Test
+    @DisplayName("작성자별 개수: 교환 가능 · 예약중 · 교환 완료를 세고, 삭제 글 · 다른 작성자는 빼고, 없으면 0")
+    void countByAuthor() {
+        insert(PostStatus.AVAILABLE, Hub.HONGDAE, PostCategory.ETC, null);
+        insert(PostStatus.AVAILABLE, Hub.HONGDAE, PostCategory.ETC, null);
+        insert(PostStatus.RESERVED, Hub.HONGDAE, PostCategory.ETC, null);
+        insert(PostStatus.DELETED, Hub.HONGDAE, PostCategory.ETC, null);
+        Long otherAuthor = insert(PostStatus.COMPLETED, Hub.HONGDAE, PostCategory.ETC, null);
+        setAuthor(otherAuthor, 8L);
+
+        assertEquals(new PostSummaryReader.Counts(2, 1, 0), reader.countByAuthor(3L));
+        assertEquals(new PostSummaryReader.Counts(0, 0, 0), reader.countByAuthor(999L));
+    }
+
+    @Test
     @DisplayName("요약 일괄 조회: 삭제 글도 포함하고 대표 사진 key를 붙인다")
     void findBriefs_includesDeleted() {
         Long available = insert(PostStatus.AVAILABLE, Hub.HONGDAE, PostCategory.ETC, null);

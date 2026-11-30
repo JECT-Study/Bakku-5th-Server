@@ -1,6 +1,7 @@
 package com.ject.post.application;
 
 import com.ject.post.application.port.PostSummaryReader;
+import com.ject.post.domain.domain.PostStatus;
 
 import java.util.List;
 
@@ -13,6 +14,9 @@ public class FakePostSummaryReader implements PostSummaryReader {
     public int receivedLimit;
     public List<Long> receivedIds;
     public int findBriefsCalls;
+    public Long receivedAuthorId;
+    public PostStatus receivedStatus;
+    public Counts counts = new Counts(0, 0, 0);
 
     public FakePostSummaryReader(List<Row> rows) {
         this(rows, List.of());
@@ -29,6 +33,21 @@ public class FakePostSummaryReader implements PostSummaryReader {
         this.receivedCursorId = cursorId;
         this.receivedLimit = limit;
         return rows.stream().limit(limit).toList();
+    }
+
+    @Override
+    public List<Row> findByAuthor(Long authorId, PostStatus status, Long cursorId, int limit) {
+        this.receivedAuthorId = authorId;
+        this.receivedStatus = status;
+        this.receivedCursorId = cursorId;
+        this.receivedLimit = limit;
+        return rows.stream().limit(limit).toList();
+    }
+
+    @Override
+    public Counts countByAuthor(Long authorId) {
+        this.receivedAuthorId = authorId;
+        return counts;
     }
 
     @Override
