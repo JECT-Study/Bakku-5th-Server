@@ -39,6 +39,11 @@ class FakePostStatusChanger implements PostStatusChanger {
         throwIfRejected();
     }
 
+    @Override
+    public void completeDirectly(Long postId, Long requesterId) {
+        throwIfRejected();
+    }
+
     private void throwIfRejected() {
         if (rejection != null) {
             throw rejection;

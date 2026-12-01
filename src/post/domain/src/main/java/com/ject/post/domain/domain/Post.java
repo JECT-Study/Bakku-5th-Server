@@ -155,6 +155,16 @@ public class Post {
         changeStatus(PostStatus.COMPLETED, PostStatus.AVAILABLE);
     }
 
+    public void completeDirectly(Long requesterId) {
+        if (status == PostStatus.DELETED) {
+            throw new PostNotFoundException(id);
+        }
+        if (!isWrittenBy(requesterId)) {
+            throw NotPostAuthorException.onComplete(id);
+        }
+        changeStatus(PostStatus.AVAILABLE, PostStatus.COMPLETED);
+    }
+
     private void changeStatus(PostStatus from, PostStatus to) {
         if (status == PostStatus.DELETED) {
             throw new PostNotFoundException(id);

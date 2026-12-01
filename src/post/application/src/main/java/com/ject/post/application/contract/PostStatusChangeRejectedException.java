@@ -8,7 +8,8 @@ public class PostStatusChangeRejectedException extends RuntimeException {
     public enum Reason {
         NOT_FOUND,
         INVALID_STATUS,
-        CONFLICT
+        CONFLICT,
+        NOT_AUTHOR
     }
 
     private final Long postId;

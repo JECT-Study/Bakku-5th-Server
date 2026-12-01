@@ -101,6 +101,44 @@ class PostStatusChangeServiceTest {
     }
 
     @Test
+    @DisplayName("교환 완료로 바꾸기: 작성자의 교환 가능 글이 교환 완료가 된다")
+    void completeDirectly_byAuthor() {
+        Long postId = save(PostStatus.AVAILABLE);
+
+        service.completeDirectly(postId, 3L);
+
+        assertEquals(PostStatus.COMPLETED, statusOf(postId));
+    }
+
+    @Test
+    @DisplayName("교환 완료로 바꾸기: 작성자가 아니면 NOT_AUTHOR로 거절하고 저장하지 않는다")
+    void completeDirectly_notAuthor_rejects() {
+        Long postId = save(PostStatus.AVAILABLE);
+
+        PostStatusChangeRejectedException e = assertThrows(PostStatusChangeRejectedException.class,
+                () -> service.completeDirectly(postId, 99L));
+
+        assertEquals(postId, e.getPostId());
+        assertEquals(PostStatusChangeRejectedException.Reason.NOT_AUTHOR, e.getReason());
+        assertEquals(0, postRepository.updateStatusesCalls);
+        assertEquals(PostStatus.AVAILABLE, statusOf(postId));
+    }
+
+    @Test
+    @DisplayName("교환 완료로 바꾸기: 예약중이면 INVALID_STATUS, 삭제 · 없는 글이면 NOT_FOUND")
+    void completeDirectly_invalidOrMissing_rejects() {
+        Long reserved = save(PostStatus.RESERVED);
+        Long deleted = save(PostStatus.DELETED);
+
+        assertEquals(PostStatusChangeRejectedException.Reason.INVALID_STATUS, assertThrows(
+                PostStatusChangeRejectedException.class, () -> service.completeDirectly(reserved, 3L)).getReason());
+        assertEquals(PostStatusChangeRejectedException.Reason.NOT_FOUND, assertThrows(
+                PostStatusChangeRejectedException.class, () -> service.completeDirectly(deleted, 3L)).getReason());
+        assertEquals(PostStatusChangeRejectedException.Reason.NOT_FOUND, assertThrows(
+                PostStatusChangeRejectedException.class, () -> service.completeDirectly(404L, 3L)).getReason());
+    }
+
+    @Test
     @DisplayName("하나라도 상태가 안 맞으면 INVALID_STATUS로 거절하고 아무것도 저장하지 않는다")
     void reserve_oneInvalid_rejectsAll() {
         Long available = save(PostStatus.AVAILABLE);

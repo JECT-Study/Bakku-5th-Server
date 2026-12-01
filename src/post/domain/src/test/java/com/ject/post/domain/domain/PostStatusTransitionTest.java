@@ -1,5 +1,6 @@
 package com.ject.post.domain.domain;
 
+import com.ject.post.domain.exception.NotPostAuthorException;
 import com.ject.post.domain.exception.PostConflictException;
 import com.ject.post.domain.exception.PostNotFoundException;
 import com.ject.post.domain.exception.PostStatusTransitionException;
@@ -90,6 +91,45 @@ class PostStatusTransitionTest {
 
         assertThrows(PostStatusTransitionException.class, post::reopen);
         assertEquals(status, post.getStatus());
+    }
+
+    @Test
+    @DisplayName("교환 완료로 바꾸기: 작성자가 교환 가능 글을 교환 완료로")
+    void completeDirectly_available() {
+        Post post = post(PostStatus.AVAILABLE);
+
+        post.completeDirectly(3L);
+
+        assertEquals(PostStatus.COMPLETED, post.getStatus());
+    }
+
+    @Test
+    @DisplayName("교환 완료로 바꾸기: 작성자가 아니면 상태보다 먼저 POST_002, 상태는 그대로")
+    void completeDirectly_notAuthor_throws() {
+        Post available = post(PostStatus.AVAILABLE);
+        Post reserved = post(PostStatus.RESERVED);
+
+        NotPostAuthorException e = assertThrows(NotPostAuthorException.class, () -> available.completeDirectly(99L));
+        assertThrows(NotPostAuthorException.class, () -> reserved.completeDirectly(99L));
+
+        assertEquals("작성자만 교환 완료로 바꿀 수 있습니다. id=10", e.getMessage());
+        assertEquals(PostStatus.AVAILABLE, available.getStatus());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PostStatus.class, names = {"RESERVED", "COMPLETED"})
+    @DisplayName("교환 완료로 바꾸기: 교환 가능이 아니면 POST_008")
+    void completeDirectly_notAvailable_throws(PostStatus status) {
+        Post post = post(status);
+
+        assertThrows(PostStatusTransitionException.class, () -> post.completeDirectly(3L));
+        assertEquals(status, post.getStatus());
+    }
+
+    @Test
+    @DisplayName("교환 완료로 바꾸기: 삭제된 글은 작성자가 아니어도 POST_001")
+    void completeDirectly_deleted_throwsNotFound() {
+        assertThrows(PostNotFoundException.class, () -> post(PostStatus.DELETED).completeDirectly(99L));
     }
 
     @Test
