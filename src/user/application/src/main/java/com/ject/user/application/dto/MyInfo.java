@@ -14,6 +14,8 @@ import java.time.LocalDate;
  * @param nicknameChangeableAt 지금 닉네임을 바꿀 수 있으면 null
  * @param mannerScore          매너 지표 숫자 (0~100), 교환 0회면 null
  * @param mannerTier           매너 지표 구간 이름 (PRO_COLLECTOR · GOODS_HUNTER · TRAINEE), 교환 0회면 null
+ * @param warningCount         위반 경고 누적 횟수 (A-03-1). 신고 처리에서 경고로 기록된 건수다
+ * @param restrictedUntil      이용 제한이 풀리는 시각, 제한 중이 아니면 null
  */
 public record MyInfo(
         Long userId,
@@ -26,10 +28,12 @@ public record MyInfo(
         boolean marketingAgreed,
         Instant createdAt,
         Integer mannerScore,
-        String mannerTier
+        String mannerTier,
+        int warningCount,
+        Instant restrictedUntil
 ) {
 
-    public static MyInfo from(Member member, Instant now) {
+    public static MyInfo from(Member member, int warningCount, Instant now) {
         MannerTier tier = member.mannerTier();
         return new MyInfo(
                 member.getId(),
@@ -42,7 +46,9 @@ public record MyInfo(
                 member.isMarketingAgreed(),
                 member.getCreatedAt(),
                 member.displayedMannerScore(),
-                tier == null ? null : tier.name()
+                tier == null ? null : tier.name(),
+                warningCount,
+                member.isRestrictedAt(now) ? member.getRestrictedUntil() : null
         );
     }
 }

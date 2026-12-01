@@ -51,10 +51,11 @@ public record MyInfoResponse(
         @Schema(description = "노쇼 기록 요약. 구현 전이라 지금은 null", nullable = true)
         NoShowSummaryResponse noShow,
 
-        @Schema(description = "위반 경고 횟수. 구현 전이라 지금은 null", nullable = true)
+        @Schema(description = "위반 경고 누적 횟수. 신고 처리에서 경고로 기록된 건수", example = "0")
         Integer warningCount,
 
-        @Schema(description = "이용 제한 해제 일시. 제한 중이 아니면 null. 구현 전이라 지금은 null", nullable = true)
+        @Schema(description = "이용 제한 해제 일시. 제한 중이 아니면 null", example = "2026-12-09T00:00:00+09:00",
+                nullable = true)
         OffsetDateTime restrictedUntil
 ) {
 }

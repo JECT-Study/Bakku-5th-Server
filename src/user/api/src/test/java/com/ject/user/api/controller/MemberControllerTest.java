@@ -129,7 +129,7 @@ class MemberControllerTest {
     }
 
     @Test
-    @DisplayName("MB-2 로그인한 회원의 내 정보 · 매너 지표를 주고 구현 전 · 출시 후 필드는 null이다")
+    @DisplayName("MB-2 로그인한 회원의 내 정보 · 매너 지표 · 경고 횟수 · 이용 제한 해제일을 준다")
     void getMe_returnsFirstReleaseFields() throws Exception {
         mockMvc.perform(get("/api/v1/members/me").requestAttr(LoginMember.ATTRIBUTE, 7L))
                 .andExpect(status().isOk())
@@ -144,7 +144,8 @@ class MemberControllerTest {
                 .andExpect(jsonPath("$.data.mannerScore").value(50))
                 .andExpect(jsonPath("$.data.mannerTier").value("GOODS_HUNTER"))
                 .andExpect(jsonPath("$.data", hasEntry(equalTo("noShow"), nullValue())))
-                .andExpect(jsonPath("$.data", hasEntry(equalTo("warningCount"), nullValue())));
+                .andExpect(jsonPath("$.data.warningCount").value(2))
+                .andExpect(jsonPath("$.data.restrictedUntil").value("2026-12-09T00:00:00+09:00"));
     }
 
     @Test
@@ -274,13 +275,14 @@ class MemberControllerTest {
     private static class StubMemberService extends MemberService {
 
         StubMemberService() {
-            super(null, null);
+            super(null, null, null);
         }
 
         @Override
         public MyInfo getMyInfo(Long memberId) {
             return new MyInfo(memberId, "쿠로미덕후", "KAKAO", LocalDate.of(2001, 3, 15), "FEMALE", 12, null, false,
-                    Instant.parse("2026-11-01T03:00:00Z"), 50, "GOODS_HUNTER");
+                    Instant.parse("2026-11-01T03:00:00Z"), 50, "GOODS_HUNTER", 2,
+                    Instant.parse("2026-12-08T15:00:00Z"));
         }
 
         @Override

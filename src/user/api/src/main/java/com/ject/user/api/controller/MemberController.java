@@ -72,11 +72,12 @@ public class MemberController implements MemberApi {
         MyInfo info = memberService.getMyInfo(memberId);
         Gender gender = info.gender() == null ? null : Gender.valueOf(info.gender());
         MannerTier mannerTier = info.mannerTier() == null ? null : MannerTier.valueOf(info.mannerTier());
-        // 노쇼 · 경고 · 이용 제한은 구현 전, 받은 후기는 출시 후
+        // 노쇼는 구현 전, 받은 후기는 출시 후
         return ApiResponse.success(new MyInfoResponse(info.userId(), info.nickname(),
                 SocialProvider.valueOf(info.provider()), info.birthDate(), gender,
                 info.completedCount(), serviceTime.toOffset(info.nicknameChangeableAt()), info.marketingAgreed(),
-                serviceTime.toOffset(info.createdAt()), info.mannerScore(), mannerTier, null, null, null, null));
+                serviceTime.toOffset(info.createdAt()), info.mannerScore(), mannerTier, null, null,
+                info.warningCount(), serviceTime.toOffset(info.restrictedUntil())));
     }
 
     @Override

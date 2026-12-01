@@ -40,6 +40,11 @@ public class ReportRepositoryAdapter implements ReportRepository {
     }
 
     @Override
+    public int countWarnings(Long memberId) {
+        return (int) reportJpaRepository.countWarnings(memberId);
+    }
+
+    @Override
     public List<Report> findAllByStatus(ReportStatus status, Long cursorId, int size) {
         return reportJpaRepository.findPage(status, cursorId, Limit.of(size)).stream()
                 .map(ReportJpaEntity::toDomain)

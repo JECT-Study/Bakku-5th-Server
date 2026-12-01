@@ -2,6 +2,7 @@ package com.ject.user.application;
 
 import com.ject.user.application.port.ReportRepository;
 import com.ject.user.domain.domain.Report;
+import com.ject.user.domain.domain.ReportAction;
 import com.ject.user.domain.domain.ReportStatus;
 
 import java.util.ArrayList;
@@ -48,6 +49,14 @@ class FakeReportRepository implements ReportRepository {
                 .sorted((a, b) -> Long.compare(a.getId(), b.getId()))
                 .limit(size)
                 .toList();
+    }
+
+    @Override
+    public int countWarnings(Long memberId) {
+        return (int) store.values().stream()
+                .filter(report -> Objects.equals(report.getReportedMemberId(), memberId))
+                .filter(report -> report.getAction() == ReportAction.WARNED)
+                .count();
     }
 
     List<Report> saved() {
