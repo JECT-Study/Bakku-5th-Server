@@ -8,6 +8,7 @@ import com.ject.notification.application.dto.PushMessage;
 import com.ject.notification.application.port.PushTokenPort;
 import com.ject.notification.application.service.NotificationDispatchService;
 import com.ject.notification.domain.domain.Notification;
+import com.ject.notification.domain.domain.NotificationSettingType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,7 @@ class NotificationDispatchServiceTest {
     private static final Map<Long, List<String>> TOKENS = Map.of(101L, List.of("fcm-101"), 303L, List.of("fcm-303"));
 
     private FakeNotificationRepository notificationRepository;
+    private FakeNotificationSettingRepository settingRepository;
     private FakePushSender pushSender;
     private List<List<String>> deletedTokens;
     private NotificationDispatchService dispatchService;
@@ -35,6 +37,7 @@ class NotificationDispatchServiceTest {
     @BeforeEach
     void setUp() {
         notificationRepository = new FakeNotificationRepository();
+        settingRepository = new FakeNotificationSettingRepository();
         pushSender = new FakePushSender();
         deletedTokens = new ArrayList<>();
         dispatchService = service(memberIds -> memberIds.stream()
@@ -256,7 +259,8 @@ class NotificationDispatchServiceTest {
         // given
         pushSender.markUnusable(List.of("fcm-101"));
         NotificationDispatchService failingCleanup = new NotificationDispatchService(notificationRepository,
-                memberId -> "하치와레러버", memberId -> List.of(), memberIds -> List.of("fcm-101"),
+                settingRepository, memberId -> "하치와레러버", memberId -> List.of(),
+                memberIds -> List.of("fcm-101"),
                 pushTokens -> {
                     throw new IllegalStateException("삭제 실패");
                 }, pushSender);
@@ -269,9 +273,52 @@ class NotificationDispatchServiceTest {
     }
 
     private NotificationDispatchService service(PushTokenPort pushTokenPort) {
-        return new NotificationDispatchService(notificationRepository, memberId -> "하치와레러버",
+        return new NotificationDispatchService(notificationRepository, settingRepository, memberId -> "하치와레러버",
                 memberId -> BLOCKED.getOrDefault(memberId, List.of()), pushTokenPort,
                 pushTokens -> deletedTokens.add(List.copyOf(pushTokens)), pushSender);
+    }
+
+    @Test
+    @DisplayName("알림 설정에서 끈 종류는 푸시를 보내지 않고 알림 목록 저장은 남긴다")
+    void disabledSettingSkipsPushOnly() {
+        // given
+        settingRepository.save(101L, NotificationSettingType.EXCHANGE_REQUEST, false);
+
+        // when
+        dispatchService.dispatch(request(NotificationType.EXCHANGE_REQUESTED, List.of(101L), SENDER_ID));
+
+        // then
+        assertEquals(1, notificationRepository.findAll().size());
+        assertTrue(pushSender.sent().isEmpty());
+    }
+
+    @Test
+    @DisplayName("설정을 끈 회원만 빼고 나머지에게는 푸시를 보낸다")
+    void disabledSettingSkipsOnlyThatMember() {
+        // given
+        settingRepository.save(101L, NotificationSettingType.APPOINTMENT, false);
+
+        // when
+        dispatchService.dispatch(request(NotificationType.APPOINTMENT_CONFIRMED, List.of(101L, 303L), SENDER_ID));
+
+        // then
+        assertEquals(2, notificationRepository.findAll().size());
+        assertEquals(1, pushSender.sent().size());
+        assertEquals(List.of("fcm-303"), pushSender.sent().getFirst().pushTokens());
+    }
+
+    @Test
+    @DisplayName("운영 안내는 토글이 없어 설정과 관계없이 푸시를 보낸다")
+    void operationNoticeIgnoresSetting() {
+        // given
+        settingRepository.save(101L, NotificationSettingType.APPOINTMENT, false);
+        settingRepository.save(101L, NotificationSettingType.CHAT, false);
+
+        // when
+        dispatchService.dispatch(operationNotice(OperationNoticeKind.WARNED, List.of(101L)));
+
+        // then
+        assertEquals(1, pushSender.sent().size());
     }
 
     private static NotificationRequested request(NotificationType type, List<Long> receiverIds, Long senderId) {
