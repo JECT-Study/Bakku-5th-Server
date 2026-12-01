@@ -119,6 +119,26 @@ class AsyncApiDocumentationTest {
         assertTrue(generatedUi.contains("roomRemovedEvent(MEMBER_LEFT)"));
     }
 
+    @Test
+    void documentsReconnectTokenSessionAndDeduplicationBoundaries() throws Exception {
+        String source = mockMvc.perform(get("/asyncapi/chat-v1.yaml"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertTrue(source.contains("x-token-expiry-policy: validate-on-connect"));
+        assertTrue(source.contains("x-user-destination-scope: principal-all-active-sessions"));
+        assertTrue(source.contains("x-duplicate-subscription-policy: client-deduplicates-by-event-id"));
+        assertTrue(source.contains("x-recovery-source: REST-CH-1-CH-2-CH-3"));
+
+        String generatedUi = mockMvc.perform(get("/asyncapi/js/app.js"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(generatedUi.contains("validate-on-connect"));
+        assertTrue(generatedUi.contains("principal-all-active-sessions"));
+        assertTrue(generatedUi.contains("client-deduplicates-by-event-id"));
+        assertTrue(generatedUi.contains("REST-CH-1-CH-2-CH-3"));
+    }
+
     private static void assertSectionStatus(
             String source, String sectionStart, String nextSectionStart, String expectedStatus) {
         int startIndex = source.indexOf(sectionStart);

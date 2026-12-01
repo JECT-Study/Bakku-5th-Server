@@ -58,7 +58,9 @@
       ],
       "x-stomp-version": "1.2",
       "x-stomp-heartbeat": "0,0",
-      "x-implementation-status": "implemented"
+      "x-implementation-status": "implemented",
+      "x-token-expiry-policy": "validate-on-connect",
+      "x-recovery-source": "REST-CH-1-CH-2-CH-3"
     },
     "local": {
       "host": "localhost:8080",
@@ -76,7 +78,9 @@
       ],
       "x-stomp-version": "1.2",
       "x-stomp-heartbeat": "0,0",
-      "x-implementation-status": "implemented"
+      "x-implementation-status": "implemented",
+      "x-token-expiry-policy": "validate-on-connect",
+      "x-recovery-source": "REST-CH-1-CH-2-CH-3"
     }
   },
   "channels": {
@@ -812,6 +816,8 @@
       "x-stomp-command": "SUBSCRIBE",
       "x-implementation-status": "partial",
       "x-implemented-scope": "messageCreatedEvent·messageUpdatedEvent·readPositionUpdatedEvent와 notificationChanged·participantStatusChanged 원인의 roomStateUpdatedEvent, LEFT counterpartStatusChangedEvent 발행 구현",
+      "x-user-destination-scope": "principal-all-active-sessions",
+      "x-duplicate-subscription-policy": "client-deduplicates-by-event-id",
       "x-parser-unique-object-id": "roomEvents"
     },
     "userChatEvents": {
@@ -1049,6 +1055,8 @@
       "x-stomp-command": "SUBSCRIBE",
       "x-implementation-status": "partial",
       "x-implemented-scope": "메시지·읽음·알림 변경·명시적 나가기 원인의 roomSummaryUpdatedEvent·roomRemovedEvent(MEMBER_LEFT)·totalUnreadCountUpdatedEvent 발행 구현",
+      "x-user-destination-scope": "principal-all-active-sessions",
+      "x-duplicate-subscription-policy": "client-deduplicates-by-event-id",
       "x-parser-unique-object-id": "userChatEvents"
     },
     "chatCommandErrors": {
@@ -1160,6 +1168,8 @@
       },
       "x-stomp-command": "SUBSCRIBE",
       "x-implementation-status": "implemented",
+      "x-user-destination-scope": "principal-all-active-sessions",
+      "x-duplicate-subscription-policy": "client-deduplicates-by-event-id",
       "x-parser-unique-object-id": "chatCommandErrors"
     }
   },
@@ -1228,6 +1238,8 @@
       ],
       "x-implementation-status": "partial",
       "x-implemented-scope": "messageCreatedEvent·messageUpdatedEvent·readPositionUpdatedEvent와 notificationChanged·participantStatusChanged 원인의 roomStateUpdatedEvent, LEFT counterpartStatusChangedEvent가 저장 트랜잭션 커밋 뒤 발행됨",
+      "x-user-destination-scope": "principal-all-active-sessions",
+      "x-duplicate-subscription-policy": "client-deduplicates-by-event-id",
       "x-parser-unique-object-id": "sendRoomEvents"
     },
     "sendUserChatEvents": {
@@ -1250,6 +1262,8 @@
       ],
       "x-implementation-status": "partial",
       "x-implemented-scope": "메시지·읽음·알림 변경·명시적 나가기 원인의 roomSummaryUpdatedEvent·roomRemovedEvent(MEMBER_LEFT)·totalUnreadCountUpdatedEvent 발행 구현",
+      "x-user-destination-scope": "principal-all-active-sessions",
+      "x-duplicate-subscription-policy": "client-deduplicates-by-event-id",
       "x-parser-unique-object-id": "sendUserChatEvents"
     },
     "sendChatCommandErrors": {
@@ -1269,6 +1283,8 @@
         }
       ],
       "x-implementation-status": "implemented",
+      "x-user-destination-scope": "principal-all-active-sessions",
+      "x-duplicate-subscription-policy": "client-deduplicates-by-event-id",
       "x-parser-unique-object-id": "sendChatCommandErrors"
     }
   },

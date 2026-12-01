@@ -29,7 +29,10 @@ import com.ject.chat.application.dto.TextMessageContentResult;
 import com.ject.chat.application.dto.query.GetChatRoomRealtimeDeliveryQuery;
 import com.ject.chat.application.dto.query.GetChatRoomDetailQuery;
 import com.ject.chat.application.dto.query.GetChatTotalUnreadCountQuery;
+import com.ject.chat.application.dto.query.GetChatMessageDeliveryQuery;
+import com.ject.chat.application.dto.query.GetChatReadDeliveryQuery;
 import com.ject.chat.application.dto.query.GetServerChatMessageDeliveryQuery;
+import com.ject.chat.application.dto.command.ReadChatMessagesCommand;
 import com.ject.chat.application.event.ChatUserMessageCreated;
 import com.ject.chat.application.event.ChatRoomNotificationChanged;
 import com.ject.chat.application.event.ChatRoomParticipantLeft;
@@ -87,6 +90,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -338,6 +342,175 @@ class ChatWebSocketIntegrationTest {
         assertEquals("CHAT_007", handler.payload.code());
         assertEquals("/app/chat-rooms/5/read", handler.payload.destination());
         assertTrue(session.isConnected());
+    }
+
+    @Test
+    @DisplayName("SEND 업무 오류는 발신 회원에게만 전달되고 다른 회원 연결에는 노출되지 않는다")
+    void sendMessage_domainFailure_isolatedFromOtherMember() throws Exception {
+        when(authenticateHandler.authenticate("sender-token")).thenReturn(MEMBER_ID);
+        when(authenticateHandler.authenticate("other-token")).thenReturn(COUNTERPART_ID);
+        when(commandBus.send(any())).thenThrow(new ChatException(ChatErrorCode.COUNTERPART_LEFT));
+        StompSession senderSession = connect("sender-token");
+        StompSession otherSession = connect("other-token");
+        CapturingFrameHandler<ChatCommandErrorResponse> senderErrors =
+                new CapturingFrameHandler<>(ChatCommandErrorResponse.class);
+        CapturingFrameHandler<ChatCommandErrorResponse> otherErrors =
+                new CapturingFrameHandler<>(ChatCommandErrorResponse.class);
+        senderSession.subscribe("/user/queue/chat-errors", senderErrors);
+        otherSession.subscribe("/user/queue/chat-errors", otherErrors);
+        await(() -> subscriptionCount(MEMBER_ID) == 1 && subscriptionCount(COUNTERPART_ID) == 1);
+
+        senderSession.send("/app/chat-rooms/5/messages", requestPayload());
+
+        assertTrue(senderErrors.await());
+        assertEquals("CHAT_004", senderErrors.payload.code());
+        assertTrue(otherErrors.receivesNothingFor(300));
+        assertTrue(senderSession.isConnected());
+        assertTrue(otherSession.isConnected());
+    }
+
+    @Test
+    @DisplayName("실제 STOMP Bean Validation 실패는 field errors를 가진 COMMON_001이고 연결을 유지한다")
+    void sendMessage_validationFailure_deliversCommon001WithFieldErrors() throws Exception {
+        StompSession session = connect("valid-token");
+        CapturingFrameHandler<ChatCommandErrorResponse> errors =
+                new CapturingFrameHandler<>(ChatCommandErrorResponse.class);
+        session.subscribe("/user/queue/chat-errors", errors);
+        await(() -> subscriptionCount() == 1);
+        ChatMessageStompRequest invalidRequest = new ChatMessageStompRequest(
+                "01933f5e-7b2a-7000-8000-000000000001",
+                "01933f5e-7b2a-7000-8000-000000000002",
+                MessageType.TEXT,
+                "",
+                null,
+                null);
+
+        session.send("/app/chat-rooms/5/messages", invalidRequest);
+
+        assertTrue(errors.await());
+        assertEquals("COMMON_001", errors.payload.code());
+        assertTrue(errors.payload.errors().stream().anyMatch(error -> "text".equals(error.field())));
+        assertTrue(session.isConnected());
+        verifyNoInteractions(commandBus, queryBus);
+    }
+
+    @Test
+    @DisplayName("같은 회원의 활성 세션들은 개인 오류를 각각 받고 한 세션 종료가 나머지를 끊지 않는다")
+    void sendMessage_domainFailure_fansOutToMemberSessions() throws Exception {
+        when(commandBus.send(any())).thenThrow(new ChatException(ChatErrorCode.COUNTERPART_LEFT));
+        StompSession firstSession = connect("valid-token");
+        StompSession secondSession = connect("valid-token");
+        CapturingFrameHandler<ChatCommandErrorResponse> firstErrors =
+                new CapturingFrameHandler<>(ChatCommandErrorResponse.class);
+        CapturingFrameHandler<ChatCommandErrorResponse> secondErrors =
+                new CapturingFrameHandler<>(ChatCommandErrorResponse.class);
+        firstSession.subscribe("/user/queue/chat-errors", firstErrors);
+        secondSession.subscribe("/user/queue/chat-errors", secondErrors);
+        await(() -> sessionCount() == 2 && subscriptionCount() == 2);
+
+        firstSession.send("/app/chat-rooms/5/messages", requestPayload());
+
+        assertTrue(firstErrors.await());
+        assertTrue(secondErrors.await());
+        firstSession.disconnect();
+        await(() -> sessionCount() == 1);
+        assertTrue(secondSession.isConnected());
+    }
+
+    @Test
+    @DisplayName("연결 종료 뒤 새 세션은 CONNECT 인증과 방 구독 권한을 다시 확인하고 최신 이벤트를 받는다")
+    void reconnect_reauthenticatesAndResubscribes() throws Exception {
+        when(commandBus.send(any())).thenReturn(501L);
+        when(queryBus.send(any())).thenReturn(delivery());
+        StompSession disconnectedSession = connect("valid-token");
+        disconnectedSession.subscribe(DESTINATION, discardFrames());
+        await(() -> subscriptionCount() == 1);
+
+        disconnectedSession.disconnect();
+        await(() -> userRegistry.getUser(MEMBER_ID.toString()) == null);
+
+        StompSession reconnectedSession = connect("valid-token");
+        CapturingFrameHandler<ChatRoomEvent> roomEvents = new CapturingFrameHandler<>(ChatRoomEvent.class);
+        reconnectedSession.subscribe(DESTINATION, roomEvents);
+        await(() -> subscriptionCount() == 1);
+        reconnectedSession.send("/app/chat-rooms/5/messages", requestPayload());
+
+        assertTrue(roomEvents.await());
+        assertEquals(ChatRoomEventType.MESSAGE_CREATED, roomEvents.payload.type());
+        verify(authenticateHandler, times(2)).authenticate("valid-token");
+        verify(authorizeHandler, times(2)).authorize(MEMBER_ID, 5L);
+    }
+
+    @Test
+    @DisplayName("한 세션의 중복 구독은 delivery를 늘릴 수 있어도 SEND 명령은 한 번만 처리한다")
+    void duplicateSubscriptions_processSendCommandOnce() throws Exception {
+        when(commandBus.send(any())).thenReturn(501L);
+        when(queryBus.send(any())).thenReturn(delivery());
+        StompSession session = connect("valid-token");
+        CapturingFrameHandler<ChatRoomEvent> firstSubscription =
+                new CapturingFrameHandler<>(ChatRoomEvent.class);
+        CapturingFrameHandler<ChatRoomEvent> secondSubscription =
+                new CapturingFrameHandler<>(ChatRoomEvent.class);
+        session.subscribe(DESTINATION, firstSubscription);
+        session.subscribe(DESTINATION, secondSubscription);
+        await(() -> subscriptionCount() == 2);
+
+        session.send("/app/chat-rooms/5/messages", requestPayload());
+
+        assertTrue(firstSubscription.await());
+        assertTrue(secondSubscription.await());
+        verify(commandBus, times(1)).send(any());
+        verify(queryBus, times(1)).send(any());
+    }
+
+    @Test
+    @DisplayName("실제 STOMP 연결부터 메시지 전송·읽음·방 상태 갱신까지 양 회원 이벤트가 이어진다")
+    void connectSubscribeSendReadAndStateUpdate_deliversIntegratedFlow() throws Exception {
+        when(authenticateHandler.authenticate("sender-token")).thenReturn(MEMBER_ID);
+        when(authenticateHandler.authenticate("reader-token")).thenReturn(COUNTERPART_ID);
+        doNothing().when(authorizeHandler).authorize(COUNTERPART_ID, 5L);
+        when(commandBus.send(any())).thenAnswer(invocation -> invocation.getArgument(0) instanceof ReadChatMessagesCommand
+                ? new ReadMessagesResult(5L, 501L, 0, true)
+                : 501L);
+        when(queryBus.send(any())).thenAnswer(invocation -> {
+            Object query = invocation.getArgument(0);
+            if (query instanceof GetChatMessageDeliveryQuery) return stateDelivery();
+            if (query instanceof GetChatReadDeliveryQuery) return readDelivery();
+            if (query instanceof GetChatRoomDetailQuery) return detail(false);
+            if (query instanceof GetChatRoomRealtimeDeliveryQuery) {
+                return new ChatRoomRealtimeDeliveryResult(summary(COUNTERPART_ID), 0);
+            }
+            throw new AssertionError("예상하지 못한 query: " + query);
+        });
+        StompSession senderSession = connect("sender-token");
+        StompSession readerSession = connect("reader-token");
+        CountingFrameHandler<ChatRoomEvent> senderRoomEvents =
+                new CountingFrameHandler<>(ChatRoomEvent.class, 2);
+        CountingFrameHandler<ChatRoomEvent> readerRoomEvents =
+                new CountingFrameHandler<>(ChatRoomEvent.class, 3);
+        CountingFrameHandler<ChatUserEvent> readerGlobalEvents =
+                new CountingFrameHandler<>(ChatUserEvent.class, 3);
+        senderSession.subscribe(DESTINATION, senderRoomEvents);
+        readerSession.subscribe(DESTINATION, readerRoomEvents);
+        readerSession.subscribe("/user/queue/chat-rooms", readerGlobalEvents);
+        await(() -> subscriptionCount(MEMBER_ID) == 1 && subscriptionCount(COUNTERPART_ID) == 2);
+
+        senderSession.send("/app/chat-rooms/5/messages", requestPayload());
+        readerSession.send("/app/chat-rooms/5/read",
+                new ChatReadStompRequest("01933f5e-7b2a-7000-8000-000000000003", 501L));
+        roomStateEventListener.handle(new ChatRoomNotificationChanged(5L, COUNTERPART_ID));
+
+        assertTrue(senderRoomEvents.await());
+        assertTrue(readerRoomEvents.await());
+        assertTrue(readerGlobalEvents.await());
+        assertTrue(senderRoomEvents.payloads.stream().map(ChatRoomEvent::type).toList()
+                .containsAll(List.of(ChatRoomEventType.MESSAGE_CREATED, ChatRoomEventType.READ_POSITION_UPDATED)));
+        assertTrue(readerRoomEvents.payloads.stream().map(ChatRoomEvent::type).toList()
+                .containsAll(List.of(ChatRoomEventType.MESSAGE_CREATED, ChatRoomEventType.READ_POSITION_UPDATED,
+                        ChatRoomEventType.ROOM_STATE_UPDATED)));
+        assertTrue(readerGlobalEvents.payloads.stream().map(ChatUserEvent::type).toList()
+                .containsAll(List.of(ChatUserEventType.ROOM_SUMMARY_UPDATED,
+                        ChatUserEventType.TOTAL_UNREAD_COUNT_UPDATED)));
     }
 
     @Test
