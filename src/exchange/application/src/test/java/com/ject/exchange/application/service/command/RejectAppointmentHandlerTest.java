@@ -92,7 +92,7 @@ class RejectAppointmentHandlerTest {
         postPort = new FakePostPort();
         serviceTime = new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul")));
         handler = new RejectAppointmentHandler(appointmentRepository, exchangeRepository, postLockRepository,
-                serviceTime);
+                serviceTime, event -> { });
 
         postPort.register(post(POST_ID, OWNER_ID));
         postPort.register(post(SOURCE_POST_31, REQUESTER_ID));
@@ -202,7 +202,7 @@ class RejectAppointmentHandlerTest {
         // given
         givenDefaultExchangeAndProposal();
         ProposeAppointmentHandler proposeHandler = new ProposeAppointmentHandler(exchangeRepository,
-                appointmentRepository, postPort, new FakeUserPort(), serviceTime);
+                appointmentRepository, postPort, new FakeUserPort(), serviceTime, event -> { });
 
         // when
         handler.handle(command(APPOINTMENT_ID, OWNER_ID));
@@ -223,7 +223,7 @@ class RejectAppointmentHandlerTest {
         // given
         givenDefaultExchangeAndProposal();
         ProposeAppointmentHandler proposeHandler = new ProposeAppointmentHandler(exchangeRepository,
-                appointmentRepository, postPort, new FakeUserPort(), serviceTime);
+                appointmentRepository, postPort, new FakeUserPort(), serviceTime, event -> { });
 
         // when
         handler.handle(command(APPOINTMENT_ID, OWNER_ID));
@@ -551,7 +551,7 @@ class RejectAppointmentHandlerTest {
 
     private AcceptAppointmentHandler acceptHandler() {
         return new AcceptAppointmentHandler(appointmentRepository, exchangeRepository, postLockRepository,
-                postPort, serviceTime);
+                postPort, serviceTime, event -> { });
     }
 
     private void givenDefaultExchangeAndProposal() {

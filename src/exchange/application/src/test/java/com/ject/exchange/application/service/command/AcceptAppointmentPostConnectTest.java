@@ -87,7 +87,7 @@ class AcceptAppointmentPostConnectTest {
         userPort = new FakeUserPort();
         serviceTime = new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul")));
         handler = new AcceptAppointmentHandler(appointmentRepository, exchangeRepository, postLockRepository,
-                postPort, serviceTime);
+                postPort, serviceTime, event -> { });
 
         postPort.register(post(POST_P, MEMBER_B, PostInfo.Status.AVAILABLE));
         postPort.register(post(POST_Q1, MEMBER_A, PostInfo.Status.AVAILABLE));
@@ -183,7 +183,7 @@ class AcceptAppointmentPostConnectTest {
         exchangeRepository.preload(exchangeY());
         handler.handle(accept(APPOINTMENT_ID));
         ProposeAppointmentHandler proposeHandler = new ProposeAppointmentHandler(exchangeRepository,
-                appointmentRepository, postPort, userPort, serviceTime);
+                appointmentRepository, postPort, userPort, serviceTime, event -> { });
         int savesBefore = appointmentRepository.saveCount();
 
         // when

@@ -159,6 +159,15 @@ public class JpaAppointmentRepository implements AppointmentRepository {
         return appointmentEntityRepository.findIdByExchangeIdAndStatus(exchangeId, AppointmentStatus.CONFIRMED);
     }
 
+    @Override
+    public Map<Long, Long> findExchangeIdsByAppointmentIdIn(Collection<Long> appointmentIds) {
+        if (appointmentIds.isEmpty()) {
+            return Map.of();
+        }
+        return appointmentEntityRepository.findAllById(appointmentIds).stream()
+                .collect(Collectors.toMap(AppointmentEntity::getId, AppointmentEntity::getExchangeId));
+    }
+
     private Appointment toDomain(AppointmentEntity entity) {
         return AppointmentMapper.toDomain(entity,
                 appointmentItemEntityRepository.findByAppointmentIdOrderBySortOrder(entity.getId()),

@@ -25,6 +25,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.List;
+import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -151,7 +152,7 @@ class JpaChatMessageRepositoryTest extends ChatPostgresTest {
     @DisplayName("교환 요청 채팅방은 최초 제품 카드를 저장하고 요청자와 게시자의 읽음 상태를 다르게 시작한다")
     void createExchangeRequestRoom_persistsInitialCardAndParticipantReadPositions() {
         ChatRoomCommandService service = new ChatRoomCommandService(roomRepository, (postId, requesterId) -> { },
-                messageRepository);
+                messageRepository, event -> { });
 
         Long createdRoomId = service.create(5000L, 6000L, 7000L, 8000L);
         entityManager.flush();
@@ -174,5 +175,55 @@ class JpaChatMessageRepositoryTest extends ChatPostgresTest {
         assertNull(ownerReadPosition);
         assertEquals(0, messageRepository.countUnreadMessages(createdRoomId, 7000L, requesterReadPosition));
         assertEquals(1, messageRepository.countUnreadMessages(createdRoomId, 8000L, ownerReadPosition));
+    }
+
+    @Test
+    @Tag("204-chat-card-system-message-realtime-publish")
+    @Tag("AC:204-chat-card-system-message-realtime-publish:AC-2")
+    @Tag("AC:204-chat-card-system-message-realtime-publish:AC-4")
+    @DisplayName("server event key는 저장 후 복원되고 전체 메시지에서 유일하다")
+    void serverEventKey_roundTripsAndIsUnique() {
+        String eventKey = "appointment:30:proposed:room:" + roomId + ":card-created";
+        ChatMessage saved = messageRepository.save(ChatMessage.createCard(roomId,
+                new CardContent(CardType.APPOINTMENT_PROPOSAL, 30L), eventKey));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertEquals(saved.getId(), messageRepository.findByServerEventKey(eventKey).orElseThrow().getId());
+        assertEquals(eventKey, messageRepository.findById(saved.getId()).orElseThrow().getServerEventKey());
+
+        assertThrows(DataIntegrityViolationException.class, () -> {
+            messageRepository.save(ChatMessage.createSystem(roomId,
+                    new SystemContent(SystemMessageCode.APPOINTMENT_CANCELED, "약속이 취소됐어요", null, null),
+                    eventKey));
+            entityManager.flush();
+        });
+    }
+
+    @Test
+    @Tag("204-chat-card-system-message-realtime-publish")
+    @Tag("AC:204-chat-card-system-message-realtime-publish:AC-3")
+    @DisplayName("카드 자연키로 조회하고 terminal 전이 저장 시 같은 행과 생성 시각을 보존한다")
+    void cardTransition_updatesExistingRowAndPreservesCreatedAt() {
+        ChatMessage saved = messageRepository.save(ChatMessage.createCard(roomId,
+                new CardContent(CardType.APPOINTMENT_PROPOSAL, 30L), "appointment:30:proposed"));
+        entityManager.flush();
+        entityManager.clear();
+        ChatMessage original = messageRepository.findCard(roomId, CardType.APPOINTMENT_PROPOSAL, 30L)
+                .orElseThrow();
+        Instant transitionAt = original.getUpdatedAt().plusSeconds(60);
+
+        ChatMessage updated = messageRepository.save(original.updateCardTransition(
+                "appointment:30:confirmed:proposal-updated", transitionAt));
+        entityManager.flush();
+        entityManager.clear();
+
+        ChatMessage restored = messageRepository.findCard(roomId, CardType.APPOINTMENT_PROPOSAL, 30L)
+                .orElseThrow();
+        assertEquals(saved.getId(), updated.getId());
+        assertEquals(saved.getId(), restored.getId());
+        assertEquals(original.getCreatedAt(), restored.getCreatedAt());
+        assertEquals("appointment:30:confirmed:proposal-updated", restored.getServerEventKey());
+        assertEquals(1, messageRepository.findRecent(roomId, null, 10).size());
     }
 }

@@ -1,6 +1,7 @@
 package com.ject.chat.infrastructure.repository;
 
 import com.ject.chat.application.port.ChatMessageSaveConflictException;
+import com.ject.chat.domain.domain.message.CardType;
 import com.ject.chat.domain.domain.message.ChatMessage;
 import com.ject.chat.domain.domain.message.ChatMessageType;
 import com.ject.chat.domain.repository.ChatMessageRepository;
@@ -99,6 +100,19 @@ public class JpaChatMessageRepository implements ChatMessageRepository {
         Long normalizedLastReadMessageId = lastReadMessageId == null ? 0L : lastReadMessageId;
         return Math.toIntExact(
                 chatMessageEntityRepository.countUnreadMessages(chatRoomId, memberId, normalizedLastReadMessageId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ChatMessage> findByServerEventKey(String serverEventKey) {
+        return chatMessageEntityRepository.findByServerEventKey(serverEventKey).map(this::toDomain);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ChatMessage> findCard(Long chatRoomId, CardType cardType, Long targetId) {
+        return chatMessageEntityRepository.findByChatRoomIdAndCardTypeAndCardTargetId(chatRoomId, cardType, targetId)
+                .map(this::toDomain);
     }
 
     private ChatMessage toDomain(ChatMessageEntity entity) {

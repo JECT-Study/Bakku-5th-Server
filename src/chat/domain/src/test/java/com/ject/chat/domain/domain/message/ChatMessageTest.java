@@ -10,6 +10,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 class ChatMessageTest {
 
     @Test
@@ -75,5 +76,54 @@ class ChatMessageTest {
                 1L, 5L, 101L, ChatMessageType.SYSTEM, content, null, Instant.EPOCH, Instant.EPOCH));
         assertThrows(IllegalArgumentException.class, () -> ChatMessage.of(
                 1L, 5L, null, ChatMessageType.SYSTEM, content, "client", Instant.EPOCH, Instant.EPOCH));
+    }
+
+    @Test
+    @DisplayName("server event key는 SYSTEM과 CARD에만 공백이 아닌 값으로 부여한다")
+    void serverEventKey_isOnlyAllowedForServerMessages() {
+        ChatMessage system = ChatMessage.createSystem(5L,
+                new SystemContent(SystemMessageCode.COUNTERPART_LEFT, "상대가 나갔어요", null, null),
+                "room:5:counterpart-left");
+        ChatMessage card = ChatMessage.createCard(5L,
+                new CardContent(CardType.APPOINTMENT_PROPOSAL, 3L), "appointment:3:proposed");
+
+        assertEquals("room:5:counterpart-left", system.getServerEventKey());
+        assertEquals("appointment:3:proposed", card.getServerEventKey());
+        assertThrows(IllegalArgumentException.class, () -> ChatMessage.createSystem(5L,
+                new SystemContent(SystemMessageCode.COUNTERPART_LEFT, "상대가 나갔어요", null, null), " "));
+        assertThrows(IllegalArgumentException.class, () -> ChatMessage.of(
+                1L, 5L, 101L, ChatMessageType.TEXT, new TextContent("안녕하세요", false), "client", null,
+                "user-message-key", Instant.EPOCH, Instant.EPOCH));
+    }
+
+    @Test
+    @DisplayName("CARD 전이는 식별자와 내용을 보존하고 event key와 갱신 시각만 바꾼다")
+    void updateCardTransition_preservesIdentityAndContent() {
+        Instant createdAt = Instant.parse("2026-12-01T01:00:00Z");
+        Instant updatedAt = Instant.parse("2026-12-01T02:00:00Z");
+        CardContent content = new CardContent(CardType.APPOINTMENT_PROPOSAL, 3L);
+        ChatMessage original = ChatMessage.of(7L, 5L, null, ChatMessageType.CARD, content, null, null,
+                "appointment:3:proposed", createdAt, createdAt);
+
+        ChatMessage updated = original.updateCardTransition("appointment:3:confirmed:proposal-updated", updatedAt);
+
+        assertEquals(original.getId(), updated.getId());
+        assertEquals(original.getChatRoomId(), updated.getChatRoomId());
+        assertEquals(original.getContent(), updated.getContent());
+        assertEquals(original.getCreatedAt(), updated.getCreatedAt());
+        assertEquals(updatedAt, updated.getUpdatedAt());
+        assertEquals("appointment:3:confirmed:proposal-updated", updated.getServerEventKey());
+        assertTrue(updated.getUpdatedAt().isAfter(updated.getCreatedAt()));
+    }
+
+    @Test
+    @DisplayName("CARD가 아닌 메시지는 카드 전이를 적용할 수 없다")
+    void updateCardTransition_nonCard_throws() {
+        ChatMessage system = ChatMessage.createSystem(5L,
+                new SystemContent(SystemMessageCode.COUNTERPART_LEFT, "상대가 나갔어요", null, null),
+                "room:5:counterpart-left");
+
+        assertThrows(IllegalStateException.class, () -> system.updateCardTransition(
+                "room:5:updated", Instant.parse("2026-12-01T02:00:00Z")));
     }
 }

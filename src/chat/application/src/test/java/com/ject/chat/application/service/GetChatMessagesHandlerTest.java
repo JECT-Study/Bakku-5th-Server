@@ -95,6 +95,8 @@ class GetChatMessagesHandlerTest {
     }
 
     @Test
+    @Tag("204-chat-card-system-message-realtime-publish")
+    @Tag("AC:204-chat-card-system-message-realtime-publish:AC-8")
     @DisplayName("after 조회는 이후 메시지만 오래된 순으로 반환한다")
     void handle_after_returnsAscendingMissedMessages() {
         messageRepository.messages.addAll(List.of(message(1L), message(2L), message(3L)));
@@ -172,5 +174,8 @@ class GetChatMessagesHandlerTest {
                     && message.getChatRoomId().equals(roomId));
         }
         @Override public int countUnreadMessages(Long chatRoomId, Long memberId, Long lastReadMessageId) { return 0; }
+        @Override public Optional<ChatMessage> findByServerEventKey(String serverEventKey) { return Optional.empty(); }
+        @Override public Optional<ChatMessage> findCard(Long chatRoomId,
+                com.ject.chat.domain.domain.message.CardType cardType, Long targetId) { return Optional.empty(); }
     }
 }

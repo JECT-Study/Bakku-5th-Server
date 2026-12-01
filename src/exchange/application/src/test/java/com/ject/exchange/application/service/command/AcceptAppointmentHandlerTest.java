@@ -81,7 +81,7 @@ class AcceptAppointmentHandlerTest {
         postPort = new FakePostPort();
         serviceTime = new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul")));
         handler = new AcceptAppointmentHandler(appointmentRepository, exchangeRepository, postLockRepository,
-                postPort, serviceTime);
+                postPort, serviceTime, event -> { });
 
         postPort.register(post(POST_ID, OWNER_ID, PostInfo.Status.AVAILABLE));
         postPort.register(post(OTHER_POST_ID, OTHER_MEMBER_ID, PostInfo.Status.AVAILABLE));

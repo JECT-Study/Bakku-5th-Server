@@ -170,6 +170,13 @@ class FakeAppointmentRepository implements AppointmentRepository {
         return List.copyOf(store.values());
     }
 
+    @Override
+    public Map<Long, Long> findExchangeIdsByAppointmentIdIn(Collection<Long> appointmentIds) {
+        return store.values().stream()
+                .filter(appointment -> appointmentIds.contains(appointment.getId()))
+                .collect(java.util.stream.Collectors.toMap(Appointment::getId, Appointment::getExchangeId));
+    }
+
     private Appointment withIdentity(Appointment appointment, Long id) {
         return Appointment.of(id, appointment.getExchangeId(), appointment.getProposerUserId(),
                 appointment.getReceiverUserId(), appointment.getStatus(), appointment.getTime(),

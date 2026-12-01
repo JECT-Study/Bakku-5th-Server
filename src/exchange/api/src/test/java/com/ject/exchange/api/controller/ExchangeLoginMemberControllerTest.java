@@ -77,7 +77,9 @@ class ExchangeLoginMemberControllerTest {
         postPort = new FakePostPort();
         userPort = new FakeUserPort();
         commandBus = new FakeCommandBus(new UpdateNewItemHandler(exchangeRepository, new FakeAppointmentRepository(exchangeRepository, NOW),
-                new FakePostLockRepository(), new FakeImagePort()),
+                new FakePostLockRepository(), new FakeImagePort(),
+                new com.ject.common.core.time.ServiceTime(java.time.Clock.fixed(NOW,
+                        java.time.ZoneId.of("Asia/Seoul"))), event -> { }),
                 new CreateExchangeHandler(exchangeRepository, postPort, userPort, new FakeImagePort(), new FakeChatRoomPort()));
         queryBus = new FakeQueryBus(new GetExchangeHandler(exchangeRepository,
                 new FakeAppointmentRepository(exchangeRepository, NOW), postPort, userPort,

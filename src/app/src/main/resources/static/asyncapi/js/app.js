@@ -5,7 +5,7 @@
   "info": {
     "title": "Bakku Chat WebSocket/STOMP API",
     "version": "1.0.0",
-    "description": "바꾸 1:1 채팅의 WebSocket/STOMP 공개 계약이다.\n\n`/ws` transport, CONNECT 인증, 방별 구독, 메시지 전송(TEXT·IMAGE·PLACE) SEND 명령,\n명령 오류(`/user/queue/chat-errors`) 구독·전송, `MESSAGE_CREATED` 방 이벤트 발행은\n구현되어 있다. 읽음 위치 SEND, 사용자 전역 목록 구독의 실제 이벤트 발행,\n`MESSAGE_CREATED` 외 방 이벤트는 후속 이슈의 구현 계약이며 각 channel·operation의\n`x-implementation-status`로 상태를 구분한다.\n\nSTOMP CONNECT native header에 `Authorization: Bearer {accessToken}`을 정확히 하나 보낸다.\nHTTP WebSocket handshake 성공이 아니라 STOMP `CONNECTED` 수신을 인증 성공으로 본다.\n",
+    "description": "바꾸 1:1 채팅의 WebSocket/STOMP 공개 계약이다.\n\n`/ws` transport, CONNECT 인증, 방별 구독, 메시지 전송(TEXT·IMAGE·PLACE) SEND 명령,\n명령 오류(`/user/queue/chat-errors`) 구독·전송, `MESSAGE_CREATED`·`MESSAGE_UPDATED`·\n`READ_POSITION_UPDATED` 방 이벤트 발행은 구현되어 있다. 사용자 전역 목록 이벤트와\n나머지 방 이벤트는 후속 이슈의 구현 계약이며 각 channel·operation의\n`x-implementation-status`로 상태를 구분한다. CARD·SYSTEM 메시지는 도메인 상태 변경이\n커밋된 뒤 저장되고, 그 저장 트랜잭션이 커밋된 뒤 현재 참여자에게 발행된다.\n\nSTOMP CONNECT native header에 `Authorization: Bearer {accessToken}`을 정확히 하나 보낸다.\nHTTP WebSocket handshake 성공이 아니라 STOMP `CONNECTED` 수신을 인증 성공으로 본다.\n",
     "tags": [
       {
         "name": "connection",
@@ -278,7 +278,7 @@
         }
       },
       "x-stomp-command": "SEND",
-      "x-implementation-status": "planned",
+      "x-implementation-status": "implemented",
       "x-parser-unique-object-id": "readPositionCommand"
     },
     "roomEvents": {
@@ -811,7 +811,7 @@
       },
       "x-stomp-command": "SUBSCRIBE",
       "x-implementation-status": "partial",
-      "x-implemented-scope": "구독 destination·현재 참여 권한 검증과 messageCreatedEvent 발행만 구현됨",
+      "x-implemented-scope": "구독 destination·현재 참여 권한 검증과 messageCreatedEvent·messageUpdatedEvent·readPositionUpdatedEvent 발행 구현",
       "x-parser-unique-object-id": "roomEvents"
     },
     "userChatEvents": {
@@ -1048,7 +1048,7 @@
       },
       "x-stomp-command": "SUBSCRIBE",
       "x-implementation-status": "partial",
-      "x-implemented-scope": "인증 Principal만 있으면 구독 허용. 목록 이벤트 발행은 미구현",
+      "x-implemented-scope": "인증 Principal 구독과 읽음 위치 전진 시 roomSummaryUpdatedEvent·totalUnreadCountUpdatedEvent 발행 구현",
       "x-parser-unique-object-id": "userChatEvents"
     },
     "chatCommandErrors": {
@@ -1189,7 +1189,7 @@
       "action": "receive",
       "title": "읽음 위치 갱신 명령 수신",
       "summary": "서버가 마지막 읽음 메시지 ID를 단조 증가시킨다.",
-      "description": "저장된 위치보다 작은 값은 성공으로 처리하되 기존 위치를 유지한다.",
+      "description": "저장된 위치보다 작은 값은 성공으로 처리하되 기존 위치를 유지하며 이벤트를 발행하지 않는다.",
       "channel": "$ref:$.channels.readPositionCommand",
       "messages": [
         "$ref:$.channels.readPositionCommand.messages.updateReadPositionCommand"
@@ -1202,7 +1202,7 @@
           "name": "command"
         }
       ],
-      "x-implementation-status": "planned",
+      "x-implementation-status": "implemented",
       "x-success-event": "READ_POSITION_UPDATED",
       "x-parser-unique-object-id": "receiveReadPositionCommand"
     },
@@ -1227,7 +1227,7 @@
         }
       ],
       "x-implementation-status": "partial",
-      "x-implemented-scope": "messageCreatedEvent만 저장 트랜잭션 커밋 뒤 발행됨",
+      "x-implemented-scope": "messageCreatedEvent·messageUpdatedEvent와 실제 읽음 위치 전진 시 readPositionUpdatedEvent가 저장 트랜잭션 커밋 뒤 발행됨",
       "x-parser-unique-object-id": "sendRoomEvents"
     },
     "sendUserChatEvents": {
@@ -1248,7 +1248,8 @@
           "name": "user-event"
         }
       ],
-      "x-implementation-status": "planned",
+      "x-implementation-status": "partial",
+      "x-implemented-scope": "실제 읽음 위치 전진 시 읽은 회원에게 roomSummaryUpdatedEvent·totalUnreadCountUpdatedEvent 발행 구현",
       "x-parser-unique-object-id": "sendUserChatEvents"
     },
     "sendChatCommandErrors": {

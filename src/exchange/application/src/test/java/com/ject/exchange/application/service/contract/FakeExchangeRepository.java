@@ -4,7 +4,9 @@ import com.ject.exchange.domain.domain.exchange.Exchange;
 import com.ject.exchange.domain.domain.exchange.ExchangeStatus;
 import com.ject.exchange.domain.repository.ExchangeRepository;
 
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -41,6 +43,11 @@ class FakeExchangeRepository implements ExchangeRepository {
         return store.values().stream().anyMatch(exchange -> exchange.getPostId().equals(postId)
                 && !exchange.getId().equals(excludedExchangeId)
                 && exchange.getStatus() == ExchangeStatus.COMPLETED);
+    }
+
+    @Override
+    public List<Long> findIdsByOfferedSourcePostIdIn(Collection<Long> postIds) {
+        return List.of();
     }
 
     void preload(Exchange exchange) {

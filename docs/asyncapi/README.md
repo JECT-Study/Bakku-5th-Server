@@ -29,14 +29,15 @@ npx --yes @asyncapi/cli@5.0.7 generate fromTemplate \
 | `/user/queue/chat-rooms/{chatRoomId}` 구독과 현재 참여 권한 검사 | 구현됨 |
 | STOMP ERROR header/body와 오류 후 연결 종료 | 구현됨 |
 | 메시지 SEND handler (TEXT·IMAGE·PLACE) | 구현됨 |
-| 읽음 위치 SEND handler | 후속 구현 예정 |
+| 읽음 위치 SEND handler | 구현됨 |
 | `/user/queue/chat-errors` 구독·명령 오류 전송 | 구현됨 |
 | `MESSAGE_CREATED` 방 이벤트 발행 | 구현됨 |
-| `MESSAGE_CREATED` 외 방 이벤트 실제 발행 | 후속 구현 예정 |
+| CARD·SYSTEM `MESSAGE_CREATED`, CARD `MESSAGE_UPDATED` 방 이벤트 발행 | 구현됨 |
+| `ROOM_STATE_UPDATED`, `COUNTERPART_STATUS_CHANGED` 실제 발행 | 후속 구현 예정 |
 | `/user/queue/chat-rooms` 목록 구독 허용 | 구현됨 (이벤트 발행은 미구현) |
 | 사용자 채팅 목록 이벤트 실제 발행 | 후속 구현 예정 |
 
-문서에 `planned`로 표시된 destination을 현재 서버에 보내면 정상 동작한다고 가정하면 안 된다. 이 문서는 후속 WebSocket 기능이 따라야 할 확정 공개 계약이다.
+문서에 `planned`로 표시된 destination을 현재 서버에 보내면 정상 동작한다고 가정하면 안 된다. 이 문서는 후속 WebSocket 기능이 따라야 할 확정 공개 계약이다. 서버가 만든 CARD·SYSTEM 메시지는 원본 상태 변경 커밋 뒤 저장되며, 저장 커밋 뒤 현재 참여자에게만 전달된다.
 
 ## 1. 연결과 기본 구독
 
@@ -153,7 +154,7 @@ CARD payload는 `cardType`, `targetId`만 가진다. 버튼 상태와 상세 원
 | `APPOINTMENT_CHANGE` | changeId | 후속 약속 변경 API 계약 |
 | `CANCELLATION_REQUEST` | cancellationId | 호환 enum이며 현재 취소는 즉시 처리 |
 | `EXCHANGE_CONFIRMATION` | appointmentId | `GET /api/v1/appointments/{appointmentId}` |
-| `EXCHANGE_COMPLETED` | appointmentId | `GET /api/v1/appointments/{appointmentId}` |
+| `EXCHANGE_COMPLETED` | exchangeId | `GET /api/v1/exchanges/{exchangeId}` |
 
 카드 REST 조회가 끝나기 전에도 메시지 ID와 카드 종류를 기준으로 placeholder를 표시할 수 있어야 한다.
 
@@ -228,6 +229,8 @@ SEND 업무 오류는 `/user/queue/chat-errors`로 오며 연결을 종료하지
 3. 오류 → 사용자 전역 → 현재 방 순서로 다시 구독한다.
 4. 현재 방은 `GET /api/v1/chat-rooms/{chatRoomId}/messages?after={lastMessageId}`로 누락 메시지를 받는다.
 5. `GET /api/v1/members/me/chat-rooms`로 목록과 전체 안 읽은 수를 다시 맞춘다.
+
+STOMP 발행은 저장 커밋 후 best-effort다. 연결 단절이나 발행 실패로 CARD·SYSTEM 이벤트를 놓쳐도 CH-3 메시지 이력의 같은 `messageId`와 최종 payload가 복구 기준이다.
 6. 현재 화면이면 `GET /api/v1/chat-rooms/{chatRoomId}`로 입력 가능 여부와 나가기 영향을 다시 맞춘다.
 
 정렬·중복 기준은 다음과 같다.

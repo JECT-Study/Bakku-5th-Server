@@ -99,7 +99,7 @@ class CancelAppointmentPostConnectTest {
         userPort = new FakeUserPort();
         serviceTime = new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul")));
         handler = new CancelAppointmentHandler(appointmentRepository, exchangeRepository, postLockRepository,
-                postPort, serviceTime);
+                postPort, serviceTime, event -> { });
 
         // X의 확정 약속이 P · Q1을 예약중으로 만든 상태. Q2는 고르지 않아 교환 가능
         postPort.register(post(POST_P, MEMBER_B, PostInfo.Status.RESERVED));
@@ -298,7 +298,7 @@ class CancelAppointmentPostConnectTest {
 
     private ProposeAppointmentHandler proposeHandler() {
         return new ProposeAppointmentHandler(exchangeRepository, appointmentRepository, postPort, userPort,
-                serviceTime);
+                serviceTime, event -> { });
     }
 
     private CreateExchangeHandler createHandler() {

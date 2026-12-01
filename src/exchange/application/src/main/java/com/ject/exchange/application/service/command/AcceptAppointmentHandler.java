@@ -2,6 +2,7 @@ package com.ject.exchange.application.service.command;
 
 import com.ject.common.core.cqrs.command.CommandHandler;
 import com.ject.common.core.time.ServiceTime;
+import com.ject.common.event.exchange.AppointmentConfirmed;
 import com.ject.exchange.application.dto.command.AcceptAppointmentCommand;
 import com.ject.exchange.application.dto.dto.PostInfo;
 import com.ject.exchange.application.port.PostPort;
@@ -15,6 +16,7 @@ import com.ject.exchange.domain.repository.AppointmentRepository;
 import com.ject.exchange.domain.repository.ExchangeRepository;
 import com.ject.exchange.domain.repository.PostLockRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +35,7 @@ public class AcceptAppointmentHandler implements CommandHandler<AcceptAppointmen
     private final PostLockRepository postLockRepository;
     private final PostPort postPort;
     private final ServiceTime serviceTime;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -65,9 +68,12 @@ public class AcceptAppointmentHandler implements CommandHandler<AcceptAppointmen
                 .toList();
         // 예약중 요청이 실패하면 확정 · 자동 거절도 남지 않아야 하므로 저장보다 먼저 요청한다 (E-04-1 "한 번에 처리")
         reserve(exchange.getPostId(), sourcePostIds);
-        // Todo: 채팅방 "약속이 확정됐어요" · 다른 방 "다른 분과 약속이 먼저 확정돼서…" 카드와 알림, 약속 전 알림 · 교환 확인 예약
+        // Todo: 약속 전 알림 · 교환 확인 예약
         autoRejected.forEach(appointmentRepository::save);
-        return appointmentRepository.save(confirmed).getId();
+        Appointment saved = appointmentRepository.save(confirmed);
+        eventPublisher.publishEvent(new AppointmentConfirmed(saved.getId(), exchange.getId(),
+                autoRejected.stream().map(Appointment::getId).toList(), postIds, now));
+        return saved.getId();
     }
 
     /**

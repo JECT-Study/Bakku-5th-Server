@@ -2,7 +2,10 @@ package com.ject.exchange.application.service.command;
 
 import com.ject.common.core.cqrs.command.CommandHandler;
 import com.ject.common.core.time.ServiceTime;
+import com.ject.common.event.exchange.AppointmentCancellationSource;
+import com.ject.common.event.exchange.AppointmentCanceled;
 import com.ject.common.event.exchange.ExchangeCompleted;
+import com.ject.common.event.exchange.ExchangeTimelineCompleted;
 import com.ject.exchange.application.dto.command.RespondConfirmationCommand;
 import com.ject.exchange.application.port.PostPort;
 import com.ject.exchange.domain.domain.appointment.Appointment;
@@ -56,12 +59,13 @@ public class RespondConfirmationHandler implements CommandHandler<RespondConfirm
         Appointment answered = appointment.answerConfirmation(command.memberId(), command.answer(),
                 command.notMetReason(), command.notMetDetail(), now);
         applyDecidedResult(appointment.getStatus(), answered, exchange, postIds, now);
-        // Todo: 채팅방 결과 카드 · 상대 알림("약속이 취소됐어요") · 같은 글 다른 방 안내, 교환 확인 카드 발송 · 리마인드 · 자동 완료 예약 취소
+        // Todo: 상대 알림("약속이 취소됐어요"), 리마인드 · 자동 완료 예약 취소
         return appointmentRepository.save(answered).getId();
     }
 
     /**
-     * 결과가 처음 정해질 때만 교환 · 글 상태를 바꾸고, 완료면 완료 이벤트를 발행한다. 못 만남 뒤 이유 남기기는 결과가 그대로라 아무것도 하지 않는다
+     * 결과가 처음 정해질 때만 교환 · 글 상태를 바꾸고, 완료·못 만남이면 타임라인 이벤트도 발행한다. 못 만남 뒤
+     * 이유 남기기는 결과가 그대로라 아무것도 하지 않는다
      */
     private void applyDecidedResult(AppointmentStatus before, Appointment answered, Exchange exchange,
                                     List<Long> postIds, Instant now) {
@@ -75,8 +79,12 @@ public class RespondConfirmationHandler implements CommandHandler<RespondConfirm
             // user BC가 커밋 뒤 두 사람의 완료 횟수를 올린다 (F-01-2 동작 3). 롤백되면 처리되지 않는다
             eventPublisher.publishEvent(new ExchangeCompleted(answered.getId(),
                     List.of(answered.getProposerUserId(), answered.getReceiverUserId()), false));
+            eventPublisher.publishEvent(new ExchangeTimelineCompleted(answered.getId(), exchange.getId(), postIds,
+                    false, now));
             return;
         }
         postPort.release(postIds);
+        eventPublisher.publishEvent(new AppointmentCanceled(answered.getId(), exchange.getId(), postIds,
+                AppointmentCancellationSource.NOT_MET, now));
     }
 }

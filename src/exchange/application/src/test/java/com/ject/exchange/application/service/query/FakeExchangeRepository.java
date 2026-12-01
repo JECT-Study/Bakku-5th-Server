@@ -4,7 +4,9 @@ import com.ject.exchange.domain.domain.exchange.Exchange;
 import com.ject.exchange.domain.domain.exchange.ExchangeStatus;
 import com.ject.exchange.domain.repository.ExchangeRepository;
 
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -58,5 +60,10 @@ class FakeExchangeRepository implements ExchangeRepository {
 
     int saveCount() {
         return saveCount;
+    }
+
+    @Override
+    public List<Long> findIdsByOfferedSourcePostIdIn(Collection<Long> postIds) {
+        return List.of();
     }
 }

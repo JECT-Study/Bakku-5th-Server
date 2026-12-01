@@ -91,7 +91,8 @@ class ExchangeAppointmentButtonControllerTest {
         FakeUserPort userPort = new FakeUserPort();
         FakeCommandBus commandBus = new FakeCommandBus(
                 new UpdateNewItemHandler(exchangeRepository, appointmentRepository, new FakePostLockRepository(),
-                        imagePort),
+                        imagePort, new com.ject.common.core.time.ServiceTime(java.time.Clock.fixed(NOW,
+                                java.time.ZoneId.of("Asia/Seoul"))), event -> { }),
                 new CreateExchangeHandler(exchangeRepository, postPort, userPort, imagePort, new FakeChatRoomPort()));
         FakeQueryBus queryBus = new FakeQueryBus(new GetExchangeHandler(exchangeRepository, appointmentRepository,
                 postPort, userPort, new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))), new FakeChatRoomPort()));

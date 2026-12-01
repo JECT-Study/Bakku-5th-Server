@@ -44,7 +44,9 @@ class UpdateNewItemHandlerTest {
         exchangeRepository = new FakeExchangeRepository();
         FakeAppointmentRepository appointmentRepository = new FakeAppointmentRepository(exchangeRepository, NOW);
         handler = new UpdateNewItemHandler(exchangeRepository, appointmentRepository,
-                new FakePostLockRepository(appointmentRepository), new FakeImagePort());
+                new FakePostLockRepository(appointmentRepository), new FakeImagePort(),
+                new com.ject.common.core.time.ServiceTime(java.time.Clock.fixed(NOW,
+                        java.time.ZoneId.of("Asia/Seoul"))), event -> { });
     }
 
     @Test

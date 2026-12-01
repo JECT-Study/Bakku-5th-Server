@@ -92,7 +92,9 @@ class ExchangePostConnectControllerTest {
         postPort = new FakePostPort();
         FakeUserPort userPort = new FakeUserPort();
         FakeCommandBus commandBus = new FakeCommandBus(new UpdateNewItemHandler(exchangeRepository, appointmentRepository,
-                new FakePostLockRepository(), new FakeImagePort()),
+                new FakePostLockRepository(), new FakeImagePort(),
+                new com.ject.common.core.time.ServiceTime(java.time.Clock.fixed(NOW,
+                        java.time.ZoneId.of("Asia/Seoul"))), event -> { }),
                 new CreateExchangeHandler(exchangeRepository, postPort, userPort, new FakeImagePort(), new FakeChatRoomPort()));
         FakeQueryBus queryBus = new FakeQueryBus(
                 new GetExchangeHandler(exchangeRepository, appointmentRepository, postPort, userPort,

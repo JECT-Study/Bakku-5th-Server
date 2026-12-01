@@ -76,6 +76,25 @@ class AsyncApiDocumentationTest {
         assertTrue(generatedUi.contains("\"x-implementation-status\": \"implemented\""));
     }
 
+    @Test
+    @Tag("204-chat-card-system-message-realtime-publish")
+    @Tag("AC:204-chat-card-system-message-realtime-publish:AC-9")
+    void documentsImplementedServerMessageCreateAndUpdateScope() throws Exception {
+        String source = mockMvc.perform(get("/asyncapi/chat-v1.yaml"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertTrue(source.contains("messageCreatedEvent"));
+        assertTrue(source.contains("messageUpdatedEvent"));
+        assertTrue(source.contains("readPositionUpdatedEvent"));
+
+        String generatedUi = mockMvc.perform(get("/asyncapi/js/app.js"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(generatedUi.contains("messageUpdatedEvent"));
+        assertTrue(generatedUi.contains("MESSAGE_UPDATED"));
+    }
+
     private static void assertSectionStatus(
             String source, String sectionStart, String nextSectionStart, String expectedStatus) {
         int startIndex = source.indexOf(sectionStart);
