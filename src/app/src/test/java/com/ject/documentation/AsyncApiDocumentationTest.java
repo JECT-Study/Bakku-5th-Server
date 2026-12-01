@@ -139,6 +139,24 @@ class AsyncApiDocumentationTest {
         assertTrue(generatedUi.contains("REST-CH-1-CH-2-CH-3"));
     }
 
+    @Test
+    void documentsBidirectionalHeartbeatInSourceAndGeneratedUi() throws Exception {
+        String source = mockMvc.perform(get("/asyncapi/chat-v1.yaml"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertTrue(source.contains("x-stomp-heartbeat: '10000,10000'"));
+        assertTrue(source.contains("x-heartbeat-timeout-action: close-transport"));
+        assertTrue(source.contains("x-heartbeat-recovery: reconnect-and-REST-CH-1-CH-2-CH-3"));
+
+        String generatedUi = mockMvc.perform(get("/asyncapi/js/app.js"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(generatedUi.contains("\"x-stomp-heartbeat\": \"10000,10000\""));
+        assertTrue(generatedUi.contains("close-transport"));
+        assertTrue(generatedUi.contains("reconnect-and-REST-CH-1-CH-2-CH-3"));
+    }
+
     private static void assertSectionStatus(
             String source, String sectionStart, String nextSectionStart, String expectedStatus) {
         int startIndex = source.indexOf(sectionStart);
