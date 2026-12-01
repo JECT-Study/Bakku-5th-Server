@@ -4,6 +4,7 @@ import com.ject.post.application.contract.PostStatusChangeRejectedException;
 import com.ject.post.application.contract.PostStatusChangeRejectedException.Reason;
 import com.ject.post.application.contract.PostStatusChanger;
 import com.ject.post.domain.domain.Post;
+import com.ject.post.domain.exception.NotPostAuthorException;
 import com.ject.post.domain.exception.PostConflictException;
 import com.ject.post.domain.exception.PostNotFoundException;
 import com.ject.post.domain.exception.PostStatusTransitionException;
@@ -47,6 +48,12 @@ public class PostStatusChangeService implements PostStatusChanger {
         change(postIds, Post::reopen);
     }
 
+    @Override
+    @Transactional
+    public void completeDirectly(Long postId, Long requesterId) {
+        change(List.of(postId), post -> post.completeDirectly(requesterId));
+    }
+
     private void change(List<Long> postIds, Consumer<Post> transition) {
         List<Post> posts = new ArrayList<>();
         for (Long postId : new LinkedHashSet<>(postIds)) {
@@ -58,6 +65,8 @@ public class PostStatusChangeService implements PostStatusChanger {
                 throw new PostStatusChangeRejectedException(postId, Reason.NOT_FOUND, e);
             } catch (PostStatusTransitionException e) {
                 throw new PostStatusChangeRejectedException(postId, Reason.INVALID_STATUS, e);
+            } catch (NotPostAuthorException e) {
+                throw new PostStatusChangeRejectedException(postId, Reason.NOT_AUTHOR, e);
             }
             posts.add(post);
         }
