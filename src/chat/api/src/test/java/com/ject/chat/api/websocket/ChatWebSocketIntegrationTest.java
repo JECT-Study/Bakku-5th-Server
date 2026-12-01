@@ -59,6 +59,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.ApplicationContext;
 import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
@@ -69,6 +70,7 @@ import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.lang.reflect.Type;
@@ -83,6 +85,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -125,8 +128,13 @@ class ChatWebSocketIntegrationTest {
     @Autowired
     private ChatRoomStateEventListener roomStateEventListener;
 
+    @Autowired
+    private ApplicationContext applicationContext;
+
     private WebSocketStompClient stompClient;
     private final List<StompSession> sessions = new ArrayList<>();
+    private final List<WebSocketStompClient> additionalStompClients = new ArrayList<>();
+    private final List<ThreadPoolTaskScheduler> clientHeartbeatSchedulers = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -135,13 +143,17 @@ class ChatWebSocketIntegrationTest {
         doNothing().when(authorizeHandler).authorize(MEMBER_ID, 5L);
         stompClient = new WebSocketStompClient(new StandardWebSocketClient());
         stompClient.setMessageConverter(new JacksonJsonMessageConverter(JsonMapper.builder().build()));
+        stompClient.setTaskScheduler(createClientHeartbeatScheduler());
+        stompClient.setDefaultHeartbeat(new long[]{10_000L, 10_000L});
         stompClient.start();
     }
 
     @AfterEach
     void tearDown() {
         sessions.stream().filter(StompSession::isConnected).forEach(StompSession::disconnect);
+        additionalStompClients.forEach(WebSocketStompClient::stop);
         stompClient.stop();
+        clientHeartbeatSchedulers.forEach(ThreadPoolTaskScheduler::shutdown);
     }
 
     @Test
@@ -173,6 +185,45 @@ class ChatWebSocketIntegrationTest {
 
         second.disconnect();
         await(() -> userRegistry.getUser(MEMBER_ID.toString()) == null);
+    }
+
+    @Test
+    @DisplayName("STOMP 연결은 양방향 10초 heartbeat를 협상하고 전용 scheduler로 유휴 연결을 유지한다")
+    void connect_negotiatesHeartbeatAndUsesManagedScheduler() throws Exception {
+        HeartbeatSessionHandler handler = new HeartbeatSessionHandler();
+
+        StompSession session = connect("valid-token", handler);
+
+        assertArrayEquals(new long[]{10_000L, 10_000L}, handler.connectedHeaders.getHeartbeat());
+        assertTrue(session.isConnected());
+        ThreadPoolTaskScheduler scheduler = applicationContext.getBean(
+                "chatWebSocketHeartbeatTaskScheduler", ThreadPoolTaskScheduler.class);
+        assertEquals(1, scheduler.getPoolSize());
+        assertEquals("chat-websocket-heartbeat-", scheduler.getThreadNamePrefix());
+        assertTrue(scheduler.isRemoveOnCancelPolicy());
+    }
+
+    @Test
+    @DisplayName("한 session의 client heartbeat가 중단되면 해당 session만 정리하고 다른 연결은 유지한다")
+    void missingClientHeartbeat_closesOnlyTimedOutSession() throws Exception {
+        StompSession activeSession = connect("valid-token");
+        ThreadPoolTaskScheduler silentScheduler = createClientHeartbeatScheduler();
+        WebSocketStompClient silentClient = createStompClient(silentScheduler);
+        StompSession silentSession = silentClient.connectAsync(
+                        "ws://localhost:" + port + "/ws",
+                        new WebSocketHttpHeaders(),
+                        connectHeaders("valid-token"),
+                        new StompSessionHandlerAdapter() { })
+                .get(3, TimeUnit.SECONDS);
+        sessions.add(silentSession);
+        await(() -> sessionCount() == 2);
+
+        silentScheduler.shutdown();
+
+        await(Duration.ofSeconds(45), () -> sessionCount() == 1);
+        assertTrue(activeSession.isConnected());
+        assertTrue(!silentSession.isConnected());
+        assertNotNull(userRegistry.getUser(MEMBER_ID.toString()));
     }
 
     @Test
@@ -721,11 +772,34 @@ class ChatWebSocketIntegrationTest {
     }
 
     private static void await(BooleanSupplier condition) throws InterruptedException {
-        long deadline = System.nanoTime() + Duration.ofSeconds(3).toNanos();
+        await(Duration.ofSeconds(3), condition);
+    }
+
+    private static void await(Duration timeout, BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + timeout.toNanos();
         while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
             Thread.sleep(20);
         }
         assertTrue(condition.getAsBoolean());
+    }
+
+    private ThreadPoolTaskScheduler createClientHeartbeatScheduler() {
+        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("test-stomp-heartbeat-");
+        scheduler.initialize();
+        clientHeartbeatSchedulers.add(scheduler);
+        return scheduler;
+    }
+
+    private WebSocketStompClient createStompClient(ThreadPoolTaskScheduler scheduler) {
+        WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
+        client.setMessageConverter(new JacksonJsonMessageConverter(JsonMapper.builder().build()));
+        client.setTaskScheduler(scheduler);
+        client.setDefaultHeartbeat(new long[]{10_000L, 10_000L});
+        client.start();
+        additionalStompClients.add(client);
+        return client;
     }
 
     private static final class ErrorFrameHandler extends StompSessionHandlerAdapter {
@@ -747,6 +821,15 @@ class ChatWebSocketIntegrationTest {
             return latch.await(3, TimeUnit.SECONDS);
         }
 
+    }
+
+    private static final class HeartbeatSessionHandler extends StompSessionHandlerAdapter {
+        private volatile StompHeaders connectedHeaders;
+
+        @Override
+        public void afterConnected(StompSession session, StompHeaders connectedHeaders) {
+            this.connectedHeaders = connectedHeaders;
+        }
     }
 
     private static final class CountingFrameHandler<T> implements StompFrameHandler {

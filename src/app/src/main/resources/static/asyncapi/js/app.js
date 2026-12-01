@@ -57,7 +57,9 @@
         }
       ],
       "x-stomp-version": "1.2",
-      "x-stomp-heartbeat": "0,0",
+      "x-stomp-heartbeat": "10000,10000",
+      "x-heartbeat-timeout-action": "close-transport",
+      "x-heartbeat-recovery": "reconnect-and-REST-CH-1-CH-2-CH-3",
       "x-implementation-status": "implemented",
       "x-token-expiry-policy": "validate-on-connect",
       "x-recovery-source": "REST-CH-1-CH-2-CH-3"
@@ -77,7 +79,9 @@
         }
       ],
       "x-stomp-version": "1.2",
-      "x-stomp-heartbeat": "0,0",
+      "x-stomp-heartbeat": "10000,10000",
+      "x-heartbeat-timeout-action": "close-transport",
+      "x-heartbeat-recovery": "reconnect-and-REST-CH-1-CH-2-CH-3",
       "x-implementation-status": "implemented",
       "x-token-expiry-policy": "validate-on-connect",
       "x-recovery-source": "REST-CH-1-CH-2-CH-3"
