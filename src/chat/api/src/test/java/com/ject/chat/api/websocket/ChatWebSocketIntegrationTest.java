@@ -2,7 +2,9 @@ package com.ject.chat.api.websocket;
 
 import com.ject.chat.api.config.ChatWebSocketConfig;
 import com.ject.chat.api.dto.event.ChatRoomEvent;
+import com.ject.chat.api.dto.event.ChatRoomEventType;
 import com.ject.chat.api.dto.event.ChatUserEvent;
+import com.ject.chat.api.dto.event.ChatUserEventType;
 import com.ject.chat.api.dto.enums.MessageType;
 import com.ject.chat.api.dto.request.ChatMessageStompRequest;
 import com.ject.chat.api.dto.request.ChatReadStompRequest;
@@ -15,9 +17,22 @@ import com.ject.chat.application.dto.ChatRoomLastMessage;
 import com.ject.chat.application.dto.ChatRoomListStatus;
 import com.ject.chat.application.dto.ChatRoomPostSummary;
 import com.ject.chat.application.dto.ChatRoomSummaryResult;
+import com.ject.chat.application.dto.ChatRoomRealtimeDeliveryResult;
+import com.ject.chat.application.dto.ChatRoomAccessStatus;
+import com.ject.chat.application.dto.ChatInputDisabledReason;
+import com.ject.chat.application.dto.ChatRoomDetailResult;
+import com.ject.chat.application.dto.ChatRoomLeaveImpact;
+import com.ject.chat.application.dto.CounterpartDetail;
 import com.ject.chat.application.dto.ChatPostStatus;
 import com.ject.chat.application.dto.ReadMessagesResult;
 import com.ject.chat.application.dto.TextMessageContentResult;
+import com.ject.chat.application.dto.query.GetChatRoomRealtimeDeliveryQuery;
+import com.ject.chat.application.dto.query.GetChatRoomDetailQuery;
+import com.ject.chat.application.dto.query.GetChatTotalUnreadCountQuery;
+import com.ject.chat.application.dto.query.GetServerChatMessageDeliveryQuery;
+import com.ject.chat.application.event.ChatUserMessageCreated;
+import com.ject.chat.application.event.ChatRoomNotificationChanged;
+import com.ject.chat.application.event.ChatRoomParticipantLeft;
 import com.ject.chat.application.service.AuthenticateChatConnectionHandler;
 import com.ject.chat.application.service.AuthorizeChatSubscriptionHandler;
 import com.ject.chat.domain.exception.ChatErrorCode;
@@ -102,6 +117,9 @@ class ChatWebSocketIntegrationTest {
 
     @Autowired
     private SimpUserRegistry userRegistry;
+
+    @Autowired
+    private ChatRoomStateEventListener roomStateEventListener;
 
     private WebSocketStompClient stompClient;
     private final List<StompSession> sessions = new ArrayList<>();
@@ -322,6 +340,107 @@ class ChatWebSocketIntegrationTest {
         assertTrue(session.isConnected());
     }
 
+    @Test
+    @Tag("210-chat-room-state-realtime-sync")
+    @Tag("AC:210-chat-room-state-realtime-sync:AC-1")
+    @Tag("AC:210-chat-room-state-realtime-sync:AC-9")
+    @DisplayName("신규 메시지 상태 이벤트는 실제 개인 목록 큐에서 양쪽 summary와 상대 total만 전달한다")
+    void userMessageCreated_deliversPersonalRoomSummariesAndCounterpartTotal() throws Exception {
+        when(authenticateHandler.authenticate("sender-token")).thenReturn(MEMBER_ID);
+        when(authenticateHandler.authenticate("counterpart-token")).thenReturn(COUNTERPART_ID);
+        when(queryBus.send(any())).thenAnswer(invocation -> {
+            Object query = invocation.getArgument(0);
+            if (query instanceof GetServerChatMessageDeliveryQuery) {
+                return stateDelivery();
+            }
+            if (query instanceof GetChatRoomRealtimeDeliveryQuery realtimeQuery) {
+                int totalUnreadCount = realtimeQuery.viewerMemberId().equals(MEMBER_ID) ? 4 : 9;
+                return new ChatRoomRealtimeDeliveryResult(summary(realtimeQuery.viewerMemberId()), totalUnreadCount);
+            }
+            throw new AssertionError("예상하지 못한 query: " + query);
+        });
+
+        StompSession senderSession = connect("sender-token");
+        StompSession counterpartSession = connect("counterpart-token");
+        CountingFrameHandler<ChatUserEvent> senderEvents = new CountingFrameHandler<>(ChatUserEvent.class, 1);
+        CountingFrameHandler<ChatUserEvent> counterpartEvents = new CountingFrameHandler<>(ChatUserEvent.class, 2);
+        senderSession.subscribe("/user/queue/chat-rooms", senderEvents);
+        counterpartSession.subscribe("/user/queue/chat-rooms", counterpartEvents);
+        await(() -> subscriptionCount(MEMBER_ID) == 1 && subscriptionCount(COUNTERPART_ID) == 1);
+
+        roomStateEventListener.handle(new ChatUserMessageCreated(501L, MEMBER_ID));
+
+        assertTrue(senderEvents.await());
+        assertTrue(counterpartEvents.await());
+        assertEquals(List.of(ChatUserEventType.ROOM_SUMMARY_UPDATED), senderEvents.payloads.stream()
+                .map(ChatUserEvent::type).toList());
+        assertEquals(List.of(ChatUserEventType.ROOM_SUMMARY_UPDATED,
+                        ChatUserEventType.TOTAL_UNREAD_COUNT_UPDATED),
+                counterpartEvents.payloads.stream().map(ChatUserEvent::type).toList());
+    }
+
+    @Test
+    @Tag("210-chat-room-state-realtime-sync")
+    @Tag("AC:210-chat-room-state-realtime-sync:AC-5")
+    @DisplayName("알림 변경은 실제 개인 방·목록 큐에서 요청 회원에게만 상태와 summary를 전달한다")
+    void notificationChanged_deliversRoomStateAndSummaryToRequestingMember() throws Exception {
+        when(queryBus.send(any())).thenAnswer(invocation -> {
+            Object query = invocation.getArgument(0);
+            if (query instanceof GetChatRoomDetailQuery) return detail(false);
+            if (query instanceof GetChatRoomRealtimeDeliveryQuery) {
+                return new ChatRoomRealtimeDeliveryResult(summary(MEMBER_ID), 4);
+            }
+            throw new AssertionError("예상하지 못한 query: " + query);
+        });
+        StompSession session = connect("valid-token");
+        CapturingFrameHandler<ChatRoomEvent> roomEvent = new CapturingFrameHandler<>(ChatRoomEvent.class);
+        CapturingFrameHandler<ChatUserEvent> userEvent = new CapturingFrameHandler<>(ChatUserEvent.class);
+        session.subscribe(DESTINATION, roomEvent);
+        session.subscribe("/user/queue/chat-rooms", userEvent);
+        await(() -> subscriptionCount(MEMBER_ID) == 2);
+
+        roomStateEventListener.handle(new ChatRoomNotificationChanged(5L, MEMBER_ID));
+
+        assertTrue(roomEvent.await());
+        assertTrue(userEvent.await());
+        assertEquals(ChatRoomEventType.ROOM_STATE_UPDATED, roomEvent.payload.type());
+        assertEquals(ChatUserEventType.ROOM_SUMMARY_UPDATED, userEvent.payload.type());
+    }
+
+    @Test
+    @Tag("210-chat-room-state-realtime-sync")
+    @Tag("AC:210-chat-room-state-realtime-sync:AC-6")
+    @DisplayName("명시적 나가기는 실제 개인 큐에서 actor 제거·총합과 남은 회원 LEFT·방 상태를 분리 전달한다")
+    void participantLeft_deliversActorAndRemainingMemberEvents() throws Exception {
+        when(authenticateHandler.authenticate("leaver-token")).thenReturn(MEMBER_ID);
+        when(authenticateHandler.authenticate("remaining-token")).thenReturn(COUNTERPART_ID);
+        doNothing().when(authorizeHandler).authorize(COUNTERPART_ID, 5L);
+        when(queryBus.send(any())).thenAnswer(invocation -> {
+            Object query = invocation.getArgument(0);
+            if (query instanceof GetChatTotalUnreadCountQuery) return 4;
+            if (query instanceof GetChatRoomDetailQuery) return detail(true);
+            throw new AssertionError("예상하지 못한 query: " + query);
+        });
+        StompSession leaverSession = connect("leaver-token");
+        StompSession remainingSession = connect("remaining-token");
+        CountingFrameHandler<ChatUserEvent> leaverEvents = new CountingFrameHandler<>(ChatUserEvent.class, 2);
+        CountingFrameHandler<ChatRoomEvent> remainingEvents = new CountingFrameHandler<>(ChatRoomEvent.class, 2);
+        leaverSession.subscribe("/user/queue/chat-rooms", leaverEvents);
+        remainingSession.subscribe(DESTINATION, remainingEvents);
+        await(() -> subscriptionCount(MEMBER_ID) == 1 && subscriptionCount(COUNTERPART_ID) == 1);
+
+        roomStateEventListener.handle(new ChatRoomParticipantLeft(5L, MEMBER_ID, COUNTERPART_ID));
+
+        assertTrue(leaverEvents.await());
+        assertTrue(remainingEvents.await());
+        assertEquals(List.of(ChatUserEventType.ROOM_REMOVED,
+                        ChatUserEventType.TOTAL_UNREAD_COUNT_UPDATED),
+                leaverEvents.payloads.stream().map(ChatUserEvent::type).toList());
+        assertEquals(List.of(ChatRoomEventType.COUNTERPART_STATUS_CHANGED,
+                        ChatRoomEventType.ROOM_STATE_UPDATED),
+                remainingEvents.payloads.stream().map(ChatRoomEvent::type).toList());
+    }
+
     private StompSession connect(String accessToken) throws Exception {
         return connect(accessToken, new StompSessionHandlerAdapter() { });
     }
@@ -359,6 +478,29 @@ class ChatWebSocketIntegrationTest {
                 new TextMessageContentResult("내일 3시 어떠세요?", false),
                 "01933f5e-7b2a-7000-8000-000000000002",
                 Instant.parse("2026-11-30T05:31:00Z")), List.of(MEMBER_ID));
+    }
+
+    private static ChatMessageDeliveryResult stateDelivery() {
+        ChatMessageDeliveryResult delivery = delivery();
+        return new ChatMessageDeliveryResult(delivery.message(), List.of(MEMBER_ID, COUNTERPART_ID));
+    }
+
+    private static ChatRoomSummaryResult summary(Long viewerMemberId) {
+        Long counterpartId = viewerMemberId.equals(MEMBER_ID) ? COUNTERPART_ID : MEMBER_ID;
+        return new ChatRoomSummaryResult(5L, 1L,
+                new ChatRoomCounterpartSummary(counterpartId, "상대", false),
+                new ChatRoomPostSummary(10L, "post/10.jpg", ChatPostStatus.RESERVED),
+                ChatRoomListStatus.RESERVED,
+                new ChatRoomLastMessage(501L, "최근 메시지", Instant.parse("2026-11-30T05:31:00Z")),
+                viewerMemberId.equals(MEMBER_ID) ? 0 : 3, true);
+    }
+
+    private static ChatRoomDetailResult detail(boolean counterpartLeft) {
+        return new ChatRoomDetailResult(5L, 1L,
+                counterpartLeft ? ChatRoomAccessStatus.READ_ONLY : ChatRoomAccessStatus.OPEN,
+                counterpartLeft ? ChatInputDisabledReason.COUNTERPART_LEFT : null,
+                new CounterpartDetail(counterpartLeft ? MEMBER_ID : COUNTERPART_ID, "상대", 3, counterpartLeft),
+                true, ChatRoomLeaveImpact.NONE, 117L);
     }
 
     private static ChatReadStompRequest readRequestPayload() {
@@ -493,7 +635,8 @@ class ChatWebSocketIntegrationTest {
     @SpringBootConfiguration
     @EnableAutoConfiguration
     @Import({ChatWebSocketConfig.class, ChatMessageStompController.class,
-            ChatReadStompController.class, TestBeans.class})
+            ChatReadStompController.class, ChatRoomSnapshotEventPublisher.class,
+            ChatRoomStateEventListener.class, TestBeans.class})
     static class TestApplication {
     }
 

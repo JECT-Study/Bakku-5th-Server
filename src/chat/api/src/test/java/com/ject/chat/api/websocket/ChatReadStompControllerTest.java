@@ -60,6 +60,7 @@ class ChatReadStompControllerTest {
     @Tag("AC:202-chat-read-realtime-sync:AC-3")
     @Tag("AC:202-chat-read-realtime-sync:AC-4")
     @Tag("AC:202-chat-read-realtime-sync:AC-5")
+    @Tag("AC:210-chat-room-state-realtime-sync:AC-4")
     @DisplayName("실제 읽음 위치 전진은 양 참여자 방 이벤트와 읽은 회원 전역 이벤트 2종을 발행한다")
     void readMessages_advanced_publishesRoomAndReaderGlobalEvents() {
         when(commandBus.send(any())).thenReturn(new ReadMessagesResult(5L, 121L, 0, true));
@@ -122,6 +123,7 @@ class ChatReadStompControllerTest {
 
     @Test
     @Tag("AC:202-chat-read-realtime-sync:AC-6")
+    @Tag("AC:210-chat-room-state-realtime-sync:AC-4")
     @DisplayName("동일하거나 stale인 읽음 요청은 전달 조회와 이벤트 발행을 생략한다")
     void readMessages_notAdvanced_doesNotQueryOrPublish() {
         when(commandBus.send(any())).thenReturn(new ReadMessagesResult(5L, 130L, 0, false));

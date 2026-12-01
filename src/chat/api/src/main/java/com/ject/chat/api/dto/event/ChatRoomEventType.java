@@ -18,5 +18,15 @@ public enum ChatRoomEventType {
     /**
      * 읽음 위치가 실제로 전진했을 때 양쪽 현재 참여자에게 발행하는 이벤트 (#202)
      */
-    READ_POSITION_UPDATED
+    READ_POSITION_UPDATED,
+
+    /**
+     * 이벤트 수신 회원 기준 CH-2 상태·원인이 바뀌었을 때 발행하는 이벤트 (#210)
+     */
+    ROOM_STATE_UPDATED,
+
+    /**
+     * 명시적 CH-7 나가기 뒤 남은 회원에게 상대 상태 변화를 알리는 이벤트 (#210)
+     */
+    COUNTERPART_STATUS_CHANGED
 }

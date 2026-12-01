@@ -9,7 +9,10 @@ import com.ject.chat.api.dto.response.MessageResponse;
 import com.ject.chat.application.dto.CardMessageContentResult;
 import com.ject.chat.application.dto.ChatMessageDeliveryResult;
 import com.ject.chat.application.dto.ChatMessageResult;
+import com.ject.chat.application.dto.ChatRoomRealtimeDeliveryResult;
+import com.ject.chat.application.dto.ChatRoomSummaryResult;
 import com.ject.chat.application.dto.query.GetServerChatMessageDeliveryQuery;
+import com.ject.chat.application.dto.query.GetChatRoomRealtimeDeliveryQuery;
 import com.ject.chat.application.event.ChatMessageChangeType;
 import com.ject.chat.application.event.ChatMessageChanged;
 import com.ject.common.core.cqrs.query.QueryBus;
@@ -35,9 +38,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 @Tag("204-chat-card-system-message-realtime-publish")
@@ -47,6 +53,8 @@ class ChatServerMessageEventListenerTest {
 
     private final QueryBus queryBus = mock(QueryBus.class);
     private final SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
+    private final ChatRoomSnapshotEventPublisher snapshotPublisher = mock(ChatRoomSnapshotEventPublisher.class);
+    private final ChatRoomSummaryResult roomSummary = mock(ChatRoomSummaryResult.class);
     private ChatServerMessageEventListener listener;
 
     @BeforeEach
@@ -54,26 +62,41 @@ class ChatServerMessageEventListenerTest {
         ChatEventMetadataFactory metadataFactory = new ChatEventMetadataFactory(
                 new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))));
         listener = new ChatServerMessageEventListener(queryBus, messagingTemplate, metadataFactory,
-                new ImageUrlResolver("https://cdn.example"));
-        when(queryBus.send(any(GetServerChatMessageDeliveryQuery.class))).thenReturn(delivery());
+                new ImageUrlResolver("https://cdn.example"), snapshotPublisher);
+        when(queryBus.send(any())).thenAnswer(invocation -> {
+            Object query = invocation.getArgument(0);
+            if (query instanceof GetServerChatMessageDeliveryQuery) return delivery();
+            if (query instanceof GetChatRoomRealtimeDeliveryQuery) return realtime();
+            throw new AssertionError("예상하지 못한 query: " + query);
+        });
     }
 
     @Test
     @Tag("AC:204-chat-card-system-message-realtime-publish:AC-6")
+    @Tag("AC:210-chat-room-state-realtime-sync:AC-2")
     @DisplayName("생성된 서버 메시지는 현재 참여자에게 MESSAGE_CREATED로 발행한다")
     void handle_created_publishesMessageCreated() {
         listener.handle(new ChatMessageChanged(501L, ChatMessageChangeType.CREATED));
 
         assertPublished(ChatRoomEventType.MESSAGE_CREATED);
+        verify(snapshotPublisher).publishRoomSummaryUpdated(101L, 5L, roomSummary);
+        verify(snapshotPublisher).publishRoomSummaryUpdated(202L, 5L, roomSummary);
+        verify(snapshotPublisher).publishTotalUnreadCountUpdated(101L, 5L, 7);
+        verify(snapshotPublisher).publishTotalUnreadCountUpdated(202L, 5L, 7);
     }
 
     @Test
     @Tag("AC:204-chat-card-system-message-realtime-publish:AC-3")
+    @Tag("AC:210-chat-room-state-realtime-sync:AC-3")
+    @Tag("AC:210-chat-room-state-realtime-sync:AC-8")
     @DisplayName("갱신된 카드는 현재 참여자에게 MESSAGE_UPDATED로 발행한다")
     void handle_updated_publishesMessageUpdated() {
         listener.handle(new ChatMessageChanged(501L, ChatMessageChangeType.UPDATED));
 
         assertPublished(ChatRoomEventType.MESSAGE_UPDATED);
+        verify(snapshotPublisher).publishRoomSummaryUpdated(101L, 5L, roomSummary);
+        verify(snapshotPublisher).publishRoomSummaryUpdated(202L, 5L, roomSummary);
+        verify(snapshotPublisher, never()).publishTotalUnreadCountUpdated(anyLong(), anyLong(), anyInt());
     }
 
     @Test
@@ -122,5 +145,9 @@ class ChatServerMessageEventListenerTest {
                 null,
                 NOW);
         return new ChatMessageDeliveryResult(message, List.of(101L, 202L));
+    }
+
+    private ChatRoomRealtimeDeliveryResult realtime() {
+        return new ChatRoomRealtimeDeliveryResult(roomSummary, 7);
     }
 }

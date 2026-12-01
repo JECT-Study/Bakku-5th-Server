@@ -5,6 +5,7 @@ import com.ject.chat.application.dto.ChatMemberRestriction;
 import com.ject.chat.application.dto.ChatMessageSendType;
 import com.ject.chat.application.dto.ChatPlace;
 import com.ject.chat.application.dto.command.SendChatMessageCommand;
+import com.ject.chat.application.event.ChatUserMessageCreated;
 import com.ject.chat.application.port.ChatMemberPort;
 import com.ject.chat.application.port.ChatMessageImagePort;
 import com.ject.chat.application.port.ChatMessageImageRejectedException;
@@ -121,6 +122,7 @@ class SendChatMessageHandlerTest {
     }
 
     @Test
+    @Tag("AC:210-chat-room-state-realtime-sync:AC-1")
     @DisplayName("TEXT를 한 번 저장하고 발신자 읽음 위치를 저장한다")
     void send_text_savesMessageAndAdvancesSenderReadPosition() {
         Long messageId = handler.handle(textCommand("  원문 공백 보존  "));
@@ -131,7 +133,15 @@ class SendChatMessageHandlerTest {
         assertEquals("  원문 공백 보존  ", content.text());
         assertEquals(false, content.externalTradeDetected());
         assertEquals(501L, roomRepository.room.currentParticipantOf(SENDER_ID).getLastReadMessageId());
-        NotificationRequested event = assertInstanceOf(NotificationRequested.class, eventPublisher.events.getFirst());
+        ChatUserMessageCreated stateEvent = eventPublisher.events.stream()
+                .filter(ChatUserMessageCreated.class::isInstance)
+                .map(ChatUserMessageCreated.class::cast)
+                .findFirst().orElseThrow();
+        assertEquals(new ChatUserMessageCreated(501L, SENDER_ID), stateEvent);
+        NotificationRequested event = eventPublisher.events.stream()
+                .filter(NotificationRequested.class::isInstance)
+                .map(NotificationRequested.class::cast)
+                .findFirst().orElseThrow();
         assertEquals(NotificationType.CHAT_MESSAGE, event.type());
         assertEquals(List.of(COUNTERPART_ID), event.receiverIds());
         assertEquals(SENDER_ID, event.senderId());
@@ -167,7 +177,8 @@ class SendChatMessageHandlerTest {
         assertEquals(37.5571, content.latitude());
         assertEquals(126.9245, content.longitude());
         assertEquals(501L, roomRepository.room.currentParticipantOf(SENDER_ID).getLastReadMessageId());
-        assertEquals(1, eventPublisher.events.size());
+        assertEquals(List.of(new ChatUserMessageCreated(501L, SENDER_ID)),
+                eventPublisher.eventsOf(ChatUserMessageCreated.class));
     }
 
     @Test
@@ -181,7 +192,7 @@ class SendChatMessageHandlerTest {
         assertEquals(first, second);
         assertEquals(1, messageRepository.saveCount);
         assertEquals(1, roomRepository.saveCount);
-        assertEquals(1, eventPublisher.events.size());
+        assertEquals(1, eventPublisher.eventsOf(ChatUserMessageCreated.class).size());
         assertChatError(ChatErrorCode.CLIENT_MESSAGE_CONFLICT,
                 () -> handler.handle(placeCommand("홍대입구역", null, 37.5572, 126.9245)));
     }
@@ -197,6 +208,7 @@ class SendChatMessageHandlerTest {
     }
 
     @Test
+    @Tag("AC:210-chat-room-state-realtime-sync:AC-8")
     @DisplayName("같은 UUID와 같은 payload 재요청은 기존 ID를 반환하고 부수효과를 반복하지 않는다")
     void send_sameIdempotencyKeyAndPayload_returnsExistingMessage() {
         Long first = handler.handle(textCommand("같은 메시지"));
@@ -205,7 +217,7 @@ class SendChatMessageHandlerTest {
         assertEquals(first, second);
         assertEquals(1, messageRepository.saveCount);
         assertEquals(1, roomRepository.saveCount);
-        assertEquals(1, eventPublisher.events.size());
+        assertEquals(1, eventPublisher.eventsOf(ChatUserMessageCreated.class).size());
     }
 
     @Test
@@ -220,7 +232,7 @@ class SendChatMessageHandlerTest {
         assertEquals(1, imagePort.attachCount);
         assertEquals(1, messageRepository.saveCount);
         assertEquals(1, roomRepository.saveCount);
-        assertEquals(1, eventPublisher.events.size());
+        assertEquals(1, eventPublisher.eventsOf(ChatUserMessageCreated.class).size());
     }
 
     @Test
@@ -286,13 +298,15 @@ class SendChatMessageHandlerTest {
     }
 
     @Test
-    @DisplayName("상대 방 알림이 꺼져 있으면 새 메시지 이벤트를 발행하지 않는다")
-    void send_counterpartNotificationDisabled_doesNotPublishEvent() {
+    @DisplayName("상대 방 알림이 꺼져도 상태 동기화 이벤트는 발행하고 푸시 요청만 생략한다")
+    void send_counterpartNotificationDisabled_publishesStateEventOnly() {
         roomRepository.room = room(null, null, false, null);
 
         handler.handle(textCommand("알림 끔"));
 
-        assertEquals(0, eventPublisher.events.size());
+        assertEquals(List.of(new ChatUserMessageCreated(501L, SENDER_ID)),
+                eventPublisher.eventsOf(ChatUserMessageCreated.class));
+        assertEquals(0, eventPublisher.eventsOf(NotificationRequested.class).size());
     }
 
     private SendChatMessageHandler createHandler() {
@@ -432,5 +446,8 @@ class SendChatMessageHandlerTest {
     private static class RecordingEventPublisher implements ApplicationEventPublisher {
         final List<Object> events = new ArrayList<>();
         @Override public void publishEvent(Object event) { events.add(event); }
+        private <T> List<T> eventsOf(Class<T> type) {
+            return events.stream().filter(type::isInstance).map(type::cast).toList();
+        }
     }
 }

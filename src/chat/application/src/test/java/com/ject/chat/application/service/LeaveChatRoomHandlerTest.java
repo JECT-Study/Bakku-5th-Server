@@ -7,6 +7,7 @@ import com.ject.chat.application.dto.LeaveChatRoomResult;
 import com.ject.chat.application.dto.command.LeaveChatRoomCommand;
 import com.ject.chat.application.event.ChatMessageChangeType;
 import com.ject.chat.application.event.ChatMessageChanged;
+import com.ject.chat.application.event.ChatRoomParticipantLeft;
 import com.ject.chat.application.port.ChatExchangePort;
 import com.ject.chat.domain.domain.chatroom.ChatParticipant;
 import com.ject.chat.domain.domain.chatroom.ChatParticipantRole;
@@ -67,6 +68,7 @@ class LeaveChatRoomHandlerTest {
     @Test
     @Tag("AC:183-chatroom-exit-exchange:AC-1")
     @Tag("AC:183-chatroom-exit-exchange:AC-7")
+    @Tag("AC:210-chat-room-state-realtime-sync:AC-6")
     @DisplayName("확정 약속이 없으면 방을 잠그고 본인만 퇴장시키며 상대 퇴장 메시지를 한 건 남긴다")
     void handle_withoutConfirmedAppointment_leavesAndSavesCounterpartLeftMessage() {
         exchangePort.result = new ChatLeaveExchangeResult(ChatLeaveExchangeAction.NONE, List.of());
@@ -82,6 +84,8 @@ class LeaveChatRoomHandlerTest {
         assertEquals(List.of(SystemMessageCode.COUNTERPART_LEFT), messageRepository.systemCodes());
         assertEquals(List.of(new ChatMessageChanged(1L, ChatMessageChangeType.CREATED)),
                 eventPublisher.messageChanges());
+        assertEquals(List.of(new ChatRoomParticipantLeft(ROOM_ID, REQUESTER_ID, COUNTERPART_ID)),
+                eventPublisher.participantLeftEvents());
     }
 
     @Test
@@ -155,6 +159,18 @@ class LeaveChatRoomHandlerTest {
         assertTrue(eventPublisher.events.isEmpty());
     }
 
+    @Test
+    @Tag("AC:210-chat-room-state-realtime-sync:AC-6")
+    @DisplayName("상대가 이미 나간 방을 나가면 남은 회원 없이 퇴장 의미 이벤트를 발행한다")
+    void handle_counterpartAlreadyLeft_publishesParticipantLeftWithoutRemainingMember() {
+        roomRepository.rooms.put(ROOM_ID, roomWithCounterpartLeft());
+
+        handler.handle(new LeaveChatRoomCommand(ROOM_ID, REQUESTER_ID));
+
+        assertEquals(List.of(new ChatRoomParticipantLeft(ROOM_ID, REQUESTER_ID, null)),
+                eventPublisher.participantLeftEvents());
+    }
+
     private static ChatRoom room(Long roomId, Long postId, Long requesterId, Long ownerId,
                                  Instant requesterLeftAt, boolean ownerNotificationEnabled) {
         return ChatRoom.of(roomId, EXCHANGE_ID, postId, requesterId, List.of(
@@ -162,6 +178,14 @@ class LeaveChatRoomHandlerTest {
                         requesterLeftAt, true, 117L, NOW, NOW),
                 ChatParticipant.of(roomId * 10 + 1, roomId, ownerId, ChatParticipantRole.OWNER,
                         null, ownerNotificationEnabled, 90L, NOW, NOW)), NOW, NOW);
+    }
+
+    private static ChatRoom roomWithCounterpartLeft() {
+        return ChatRoom.of(ROOM_ID, EXCHANGE_ID, 10L, REQUESTER_ID, List.of(
+                ChatParticipant.of(50L, ROOM_ID, REQUESTER_ID, ChatParticipantRole.REQUESTER,
+                        null, true, 117L, NOW, NOW),
+                ChatParticipant.of(51L, ROOM_ID, COUNTERPART_ID, ChatParticipantRole.OWNER,
+                        NOW.minusSeconds(1), false, 90L, NOW, NOW)), NOW, NOW);
     }
 
     private static final class FakeChatRoomRepository implements ChatRoomRepository {
@@ -215,6 +239,10 @@ class LeaveChatRoomHandlerTest {
         private List<ChatMessageChanged> messageChanges() {
             return events.stream().filter(ChatMessageChanged.class::isInstance)
                     .map(ChatMessageChanged.class::cast).toList();
+        }
+        private List<ChatRoomParticipantLeft> participantLeftEvents() {
+            return events.stream().filter(ChatRoomParticipantLeft.class::isInstance)
+                    .map(ChatRoomParticipantLeft.class::cast).toList();
         }
     }
 }

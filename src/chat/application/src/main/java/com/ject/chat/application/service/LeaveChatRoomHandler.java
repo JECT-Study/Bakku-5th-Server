@@ -6,6 +6,7 @@ import com.ject.chat.application.dto.LeaveChatRoomResult;
 import com.ject.chat.application.dto.command.LeaveChatRoomCommand;
 import com.ject.chat.application.event.ChatMessageChangeType;
 import com.ject.chat.application.event.ChatMessageChanged;
+import com.ject.chat.application.event.ChatRoomParticipantLeft;
 import com.ject.chat.application.port.ChatExchangePort;
 import com.ject.chat.domain.domain.chatroom.ChatParticipant;
 import com.ject.chat.domain.domain.chatroom.ChatRoom;
@@ -56,6 +57,9 @@ public class LeaveChatRoomHandler implements CommandHandler<LeaveChatRoomCommand
         // (ExchangeTimelineCompleted · AppointmentCanceled → ChatTimelineMessageService)가 담당한다 (#204, R3)
         saveCounterpartLeftMessage(command.chatRoomId(), command.memberId(), now);
         chatRoomRepository.save(leftRoom);
+        Long remainingMemberId = counterpart.hasLeft() ? null : counterpart.getMemberId();
+        eventPublisher.publishEvent(
+                new ChatRoomParticipantLeft(command.chatRoomId(), command.memberId(), remainingMemberId));
         publishAutoCompletedIfNeeded(exchangeResult, counterpart, command);
 
         boolean appointmentCanceled = exchangeResult.action() == ChatLeaveExchangeAction.APPOINTMENT_CANCELED;

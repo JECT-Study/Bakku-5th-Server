@@ -1,12 +1,14 @@
 package com.ject.chat.application.service;
 
 import com.ject.chat.application.dto.command.UpdateRoomNotificationCommand;
+import com.ject.chat.application.event.ChatRoomNotificationChanged;
 import com.ject.chat.domain.domain.chatroom.ChatRoom;
 import com.ject.chat.domain.exception.ChatErrorCode;
 import com.ject.chat.domain.exception.ChatException;
 import com.ject.chat.domain.repository.ChatRoomRepository;
 import com.ject.common.core.cqrs.command.CommandHandler;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class UpdateRoomNotificationHandler implements CommandHandler<UpdateRoomNotificationCommand, Long> {
 
     private final ChatRoomRepository chatRoomRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -25,6 +28,7 @@ public class UpdateRoomNotificationHandler implements CommandHandler<UpdateRoomN
         ChatRoom updated = room.withParticipantNotification(command.memberId(), command.enabled());
         if (updated != room) {
             chatRoomRepository.save(updated);
+            eventPublisher.publishEvent(new ChatRoomNotificationChanged(command.chatRoomId(), command.memberId()));
         }
         return command.chatRoomId();
     }
