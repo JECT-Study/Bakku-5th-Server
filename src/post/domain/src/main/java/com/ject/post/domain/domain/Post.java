@@ -151,6 +151,10 @@ public class Post {
         changeStatus(PostStatus.RESERVED, PostStatus.COMPLETED);
     }
 
+    public void reopen() {
+        changeStatus(PostStatus.COMPLETED, PostStatus.AVAILABLE);
+    }
+
     private void changeStatus(PostStatus from, PostStatus to) {
         if (status == PostStatus.DELETED) {
             throw new PostNotFoundException(id);

@@ -34,6 +34,11 @@ class FakePostStatusChanger implements PostStatusChanger {
         throwIfRejected();
     }
 
+    @Override
+    public void reopen(List<Long> postIds) {
+        throwIfRejected();
+    }
+
     private void throwIfRejected() {
         if (rejection != null) {
             throw rejection;

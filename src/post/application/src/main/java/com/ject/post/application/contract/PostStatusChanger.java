@@ -13,4 +13,7 @@ public interface PostStatusChanger {
 
     // 예약중 → 교환 완료
     void complete(List<Long> postIds);
+
+    // 교환 완료 → 교환 가능 (관리자 자동 완료 되돌리기, H-03-4)
+    void reopen(List<Long> postIds);
 }

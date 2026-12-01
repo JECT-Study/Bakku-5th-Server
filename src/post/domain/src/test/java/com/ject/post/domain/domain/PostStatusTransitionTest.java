@@ -73,13 +73,34 @@ class PostStatusTransitionTest {
     }
 
     @Test
-    @DisplayName("삭제된 글은 예약 · 해제 · 완료 모두 POST_001")
+    @DisplayName("완료 되돌리기: 교환 완료 → 교환 가능")
+    void reopen_completed() {
+        Post post = post(PostStatus.COMPLETED);
+
+        post.reopen();
+
+        assertEquals(PostStatus.AVAILABLE, post.getStatus());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PostStatus.class, names = {"AVAILABLE", "RESERVED"})
+    @DisplayName("완료 되돌리기: 교환 완료가 아니면 POST_008, 상태는 그대로")
+    void reopen_notCompleted_throws(PostStatus status) {
+        Post post = post(status);
+
+        assertThrows(PostStatusTransitionException.class, post::reopen);
+        assertEquals(status, post.getStatus());
+    }
+
+    @Test
+    @DisplayName("삭제된 글은 예약 · 해제 · 완료 · 완료 되돌리기 모두 POST_001")
     void deleted_throwsNotFound() {
         Post post = post(PostStatus.DELETED);
 
         assertThrows(PostNotFoundException.class, post::reserve);
         assertThrows(PostNotFoundException.class, post::release);
         assertThrows(PostNotFoundException.class, post::complete);
+        assertThrows(PostNotFoundException.class, post::reopen);
     }
 
     @Test
