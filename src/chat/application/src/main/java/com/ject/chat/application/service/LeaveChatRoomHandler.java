@@ -4,6 +4,8 @@ import com.ject.chat.application.dto.ChatLeaveExchangeAction;
 import com.ject.chat.application.dto.ChatLeaveExchangeResult;
 import com.ject.chat.application.dto.LeaveChatRoomResult;
 import com.ject.chat.application.dto.command.LeaveChatRoomCommand;
+import com.ject.chat.application.event.ChatMessageChangeType;
+import com.ject.chat.application.event.ChatMessageChanged;
 import com.ject.chat.application.port.ChatExchangePort;
 import com.ject.chat.domain.domain.chatroom.ChatParticipant;
 import com.ject.chat.domain.domain.chatroom.ChatRoom;
@@ -25,16 +27,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class LeaveChatRoomHandler implements CommandHandler<LeaveChatRoomCommand, LeaveChatRoomResult> {
 
     private static final String COUNTERPART_LEFT_TEXT = "상대가 대화방을 나갔어요";
-    private static final String OTHER_EXCHANGE_COMPLETED_TEXT = "다른 분과 교환이 완료됐어요";
 
     private final ChatRoomRepository chatRoomRepository;
     private final ChatMessageRepository chatMessageRepository;
@@ -53,10 +52,9 @@ public class LeaveChatRoomHandler implements CommandHandler<LeaveChatRoomCommand
 
         ChatLeaveExchangeResult exchangeResult = chatExchangePort.leave(room.getExchangeId(), command.memberId());
 
-        if (exchangeResult.action() == ChatLeaveExchangeAction.EXCHANGE_COMPLETED) {
-            saveOtherRoomMessages(command.chatRoomId(), exchangeResult.completedPostIds());
-        }
-        saveCounterpartLeftMessage(command.chatRoomId());
+        // 완료·취소로 인한 다른 방 안내는 ChatRoomLeaveCommandService가 발행하는 semantic event 경로
+        // (ExchangeTimelineCompleted · AppointmentCanceled → ChatTimelineMessageService)가 담당한다 (#204, R3)
+        saveCounterpartLeftMessage(command.chatRoomId(), command.memberId(), now);
         chatRoomRepository.save(leftRoom);
         publishAutoCompletedIfNeeded(exchangeResult, counterpart, command);
 
@@ -65,30 +63,22 @@ public class LeaveChatRoomHandler implements CommandHandler<LeaveChatRoomCommand
     }
 
     /**
-     * 자동 완료형 처리의 대상·선택 첨부 게시글에 연결된 다른 채팅방에 안내 메시지를 저장한다. 현재 나간 방은 제외하고
-     * 방 ID 기준으로 중복을 제거한다
+     * 상대 퇴장 안내를 저장하고 성공하면 {@code ChatMessageChanged(CREATED)}를 발행한다. key는 방·퇴장자·퇴장
+     * 시각으로 안정적이어서 같은 나가기 결과를 재처리해도 저장·발행을 반복하지 않는다. {@code handle}이 이미
+     * 이 방을 행 잠금했으므로 같은 key의 동시 저장은 그 잠금으로 직렬화되고, 별도 경합 재조회는 필요 없다
+     * (#204, R2-1, R3)
      */
-    private void saveOtherRoomMessages(Long leavingRoomId, List<Long> completedPostIds) {
-        if (completedPostIds.isEmpty()) {
+    private void saveCounterpartLeftMessage(Long chatRoomId, Long leavingMemberId, Instant leftAt) {
+        String serverEventKey = "chat-room:" + chatRoomId + ":leave:" + leavingMemberId + ":at:"
+                + leftAt.toEpochMilli() + ":counterpart-left-created";
+        if (chatMessageRepository.findByServerEventKey(serverEventKey).isPresent()) {
             return;
         }
-        List<ChatRoom> rooms = chatRoomRepository.findAllByPostIdIn(completedPostIds);
-        Set<Long> otherRoomIds = new LinkedHashSet<>();
-        for (ChatRoom room : rooms) {
-            if (!room.getId().equals(leavingRoomId)) {
-                otherRoomIds.add(room.getId());
-            }
-        }
-        for (Long otherRoomId : otherRoomIds) {
-            chatMessageRepository.save(ChatMessage.createSystem(otherRoomId,
-                    new SystemContent(SystemMessageCode.OTHER_EXCHANGE_COMPLETED, OTHER_EXCHANGE_COMPLETED_TEXT,
-                            null, null)));
-        }
-    }
-
-    private void saveCounterpartLeftMessage(Long chatRoomId) {
-        chatMessageRepository.save(ChatMessage.createSystem(chatRoomId,
-                new SystemContent(SystemMessageCode.COUNTERPART_LEFT, COUNTERPART_LEFT_TEXT, null, null)));
+        ChatMessage message = ChatMessage.createSystem(chatRoomId,
+                new SystemContent(SystemMessageCode.COUNTERPART_LEFT, COUNTERPART_LEFT_TEXT, null, null),
+                serverEventKey);
+        ChatMessage saved = chatMessageRepository.save(message);
+        eventPublisher.publishEvent(new ChatMessageChanged(saved.getId(), ChatMessageChangeType.CREATED));
     }
 
     /**

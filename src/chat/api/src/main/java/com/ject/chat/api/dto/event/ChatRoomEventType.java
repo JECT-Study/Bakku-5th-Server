@@ -11,6 +11,11 @@ public enum ChatRoomEventType {
     MESSAGE_CREATED,
 
     /**
+     * 기존 CARD 메시지가 terminal 상태 변화로 갱신된 뒤 양쪽 현재 참여자에게 발행하는 이벤트 (#204)
+     */
+    MESSAGE_UPDATED,
+
+    /**
      * 읽음 위치가 실제로 전진했을 때 양쪽 현재 참여자에게 발행하는 이벤트 (#202)
      */
     READ_POSITION_UPDATED

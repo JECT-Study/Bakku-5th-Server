@@ -87,7 +87,9 @@ class ExchangeImageControllerTest {
         FakeUserPort userPort = new FakeUserPort();
         FakeChatRoomPort chatRoomPort = new FakeChatRoomPort();
         FakeCommandBus commandBus = new FakeCommandBus(new UpdateNewItemHandler(exchangeRepository, new FakeAppointmentRepository(exchangeRepository, NOW),
-                new FakePostLockRepository(), imagePort),
+                new FakePostLockRepository(), imagePort,
+                new com.ject.common.core.time.ServiceTime(java.time.Clock.fixed(NOW,
+                        java.time.ZoneId.of("Asia/Seoul"))), event -> { }),
                 new CreateExchangeHandler(exchangeRepository, postPort, userPort, imagePort, chatRoomPort));
         FakeQueryBus queryBus = new FakeQueryBus(new GetExchangeHandler(exchangeRepository,
                 new FakeAppointmentRepository(exchangeRepository, NOW), postPort, userPort,

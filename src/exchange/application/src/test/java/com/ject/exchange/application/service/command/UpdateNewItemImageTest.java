@@ -56,7 +56,9 @@ class UpdateNewItemImageTest {
         imagePort = new FakeImagePort();
         FakeAppointmentRepository appointmentRepository = new FakeAppointmentRepository(exchangeRepository, NOW);
         handler = new UpdateNewItemHandler(exchangeRepository, appointmentRepository,
-                new FakePostLockRepository(appointmentRepository), imagePort);
+                new FakePostLockRepository(appointmentRepository), imagePort,
+                new com.ject.common.core.time.ServiceTime(java.time.Clock.fixed(NOW,
+                        java.time.ZoneId.of("Asia/Seoul"))), event -> { });
     }
 
     // ---- AC-5 ----

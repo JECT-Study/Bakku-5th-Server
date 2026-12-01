@@ -1,6 +1,8 @@
 package com.ject.exchange.application.service.command;
 
 import com.ject.common.core.cqrs.command.CommandHandler;
+import com.ject.common.core.time.ServiceTime;
+import com.ject.common.event.exchange.ExchangeNewItemUpdated;
 import com.ject.exchange.application.dto.command.UpdateNewItemCommand;
 import com.ject.exchange.application.port.ExchangeImageRejectedException;
 import com.ject.exchange.application.port.ImagePort;
@@ -14,6 +16,7 @@ import com.ject.exchange.domain.repository.AppointmentRepository;
 import com.ject.exchange.domain.repository.ExchangeRepository;
 import com.ject.exchange.domain.repository.PostLockRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +30,8 @@ public class UpdateNewItemHandler implements CommandHandler<UpdateNewItemCommand
     private final AppointmentRepository appointmentRepository;
     private final PostLockRepository postLockRepository;
     private final ImagePort imagePort;
+    private final ServiceTime serviceTime;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -50,7 +55,9 @@ public class UpdateNewItemHandler implements CommandHandler<UpdateNewItemCommand
         // 기존 판정(012 · 013 · 010 · 014)을 통과한 뒤에만 사진을 확정한다 (#108 spec AC-7)
         List<String> imageKeys = attachImages(command.requesterId(), exchange.getId(), command.newItem().imageKeys());
         // Todo: 목록에서 빠진 사진은 저장소에서 지우지 않는다 (post 글 수정과 같음, spec 결정 3). 지우려면 커밋 뒤 discardImages
-        return exchangeRepository.save(updatedExchange.withNewItemImages(imageKeys)).getId();
+        Exchange saved = exchangeRepository.save(updatedExchange.withNewItemImages(imageKeys));
+        eventPublisher.publishEvent(new ExchangeNewItemUpdated(saved.getId(), serviceTime.now()));
+        return saved.getId();
     }
 
     private void validateNoConfirmedAppointment(Long exchangeId) {

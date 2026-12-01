@@ -75,7 +75,7 @@ class ProposeAppointmentHandlerTest {
         userPort = new FakeUserPort();
         serviceTime = new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul")));
         handler = new ProposeAppointmentHandler(exchangeRepository, appointmentRepository, postPort, userPort,
-                serviceTime);
+                serviceTime, event -> { });
 
         postPort.register(post(POST_ID, "치이카와 교환해요", OWNER_ID, PostInfo.Status.AVAILABLE));
         postPort.register(post(SOURCE_POST_31, "우사기 미니 피규어", REQUESTER_ID, PostInfo.Status.AVAILABLE));

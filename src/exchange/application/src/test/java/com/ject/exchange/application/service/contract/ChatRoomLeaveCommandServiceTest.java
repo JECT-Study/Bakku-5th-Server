@@ -1,7 +1,10 @@
 package com.ject.exchange.application.service.contract;
 
 import com.ject.common.core.time.ServiceTime;
+import com.ject.common.event.exchange.AppointmentCanceled;
+import com.ject.common.event.exchange.AppointmentCancellationSource;
 import com.ject.common.event.exchange.ExchangeCompleted;
+import com.ject.common.event.exchange.ExchangeTimelineCompleted;
 import com.ject.exchange.application.contract.ChatRoomLeaveAction;
 import com.ject.exchange.application.contract.ChatRoomLeaveResult;
 import com.ject.exchange.application.dto.dto.PostInfo;
@@ -83,7 +86,8 @@ class ChatRoomLeaveCommandServiceTest {
         assertEquals(REQUESTER_ID, canceled.getCanceledByUserId());
         assertEquals(now, canceled.getResolvedAt());
         assertEquals(List.of(POST_ID), fixture.postPort.released);
-        assertTrue(fixture.eventPublisher.events.isEmpty());
+        assertEquals(List.of(new AppointmentCanceled(APPOINTMENT_ID, EXCHANGE_ID, List.of(POST_ID),
+                AppointmentCancellationSource.CHAT_ROOM_LEAVE, now)), fixture.eventPublisher.events);
     }
 
     @Test
@@ -101,7 +105,9 @@ class ChatRoomLeaveCommandServiceTest {
                 fixture.appointmentRepository.findById(APPOINTMENT_ID).orElseThrow().getStatus());
         assertEquals(ExchangeStatus.COMPLETED, fixture.exchangeRepository.exchange.getStatus());
         assertEquals(List.of(POST_ID), fixture.postPort.completed);
-        assertEquals(List.of(new ExchangeCompleted(APPOINTMENT_ID, List.of(REQUESTER_ID, OWNER_ID), true)),
+        assertEquals(List.of(
+                new ExchangeCompleted(APPOINTMENT_ID, List.of(REQUESTER_ID, OWNER_ID), true),
+                new ExchangeTimelineCompleted(APPOINTMENT_ID, EXCHANGE_ID, List.of(POST_ID), true, OPENS_AT)),
                 fixture.eventPublisher.events);
     }
 
@@ -185,6 +191,7 @@ class ChatRoomLeaveCommandServiceTest {
         @Override public Optional<Exchange> findByIdForUpdate(Long id) { return findById(id); }
         @Override public Optional<Long> findPostIdOf(Long id) { return findById(id).map(Exchange::getPostId); }
         @Override public boolean existsCompletedByPostIdExcludingExchange(Long postId, Long excludedExchangeId) { return false; }
+        @Override public List<Long> findIdsByOfferedSourcePostIdIn(Collection<Long> postIds) { return List.of(); }
     }
 
     private static final class FakeAppointmentRepository implements AppointmentRepository {
@@ -211,6 +218,11 @@ class ChatRoomLeaveCommandServiceTest {
         @Override public List<Appointment> findPendingProposalsInvolving(Collection<Long> postIds, Long excludedExchangeId) { return List.of(); }
         @Override public int countConfirmedByMemberId(Long memberId) { return 0; }
         @Override public List<Long> findIdsByMemberIdAndStatuses(Long memberId, Collection<AppointmentStatus> statuses) { return List.of(); }
+        @Override public Map<Long, Long> findExchangeIdsByAppointmentIdIn(Collection<Long> appointmentIds) {
+            return appointments.values().stream()
+                    .filter(appointment -> appointmentIds.contains(appointment.getId()))
+                    .collect(java.util.stream.Collectors.toMap(Appointment::getId, Appointment::getExchangeId));
+        }
     }
 
     private static final class RecordingPostLockRepository implements PostLockRepository {

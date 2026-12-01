@@ -297,7 +297,7 @@ class CancelAppointmentHandlerTest {
 
     private CancelAppointmentHandler handlerAt(Instant now) {
         return new CancelAppointmentHandler(appointmentRepository, exchangeRepository, postLockRepository, postPort,
-                new ServiceTime(Clock.fixed(now, ZoneId.of("Asia/Seoul"))));
+                new ServiceTime(Clock.fixed(now, ZoneId.of("Asia/Seoul"))), event -> { });
     }
 
     private Appointment stored() {

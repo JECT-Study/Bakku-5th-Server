@@ -1,7 +1,10 @@
 package com.ject.exchange.application.service.command;
 
 import com.ject.common.core.time.ServiceTime;
+import com.ject.common.event.exchange.AppointmentCanceled;
+import com.ject.common.event.exchange.AppointmentCancellationSource;
 import com.ject.common.event.exchange.ExchangeCompleted;
+import com.ject.common.event.exchange.ExchangeTimelineCompleted;
 import com.ject.exchange.application.dto.command.AcceptAppointmentCommand;
 import com.ject.exchange.application.dto.command.RespondConfirmationCommand;
 import com.ject.exchange.application.dto.dto.AppointmentResult;
@@ -379,7 +382,7 @@ class RespondConfirmationHandlerTest {
         assertEquals(1, postPort.completeRequests().size());
         assertTrue(postPort.releaseRequests().isEmpty());
         assertTrue(postPort.reserveRequests().isEmpty());
-        assertEquals(1, publishedEvents.size());
+        assertEquals(2, publishedEvents.size());
     }
 
     @Test
@@ -415,7 +418,7 @@ class RespondConfirmationHandlerTest {
         assertRejected(ExchangeErrorCode.CONFIRMATION_ALREADY_DECIDED,
                 () -> handlerAt(NOW.plusSeconds(60)).handle(done(OWNER_ID)));
         assertTrue(stored().replyOf(OWNER_ID).isEmpty());
-        assertEquals(1, publishedEvents.size());
+        assertEquals(2, publishedEvents.size());
     }
 
     @Test
@@ -573,8 +576,10 @@ class RespondConfirmationHandlerTest {
 
         handlerAt(NOW).handle(done(REQUESTER_ID));
 
-        assertEquals(List.of(new ExchangeCompleted(APPOINTMENT_ID, List.of(REQUESTER_ID, OWNER_ID), false)),
-                publishedEvents);
+        assertEquals(List.of(
+                new ExchangeCompleted(APPOINTMENT_ID, List.of(REQUESTER_ID, OWNER_ID), false),
+                new ExchangeTimelineCompleted(APPOINTMENT_ID, EXCHANGE_ID,
+                        List.of(POST_P0, SOURCE_POST_P1), false, NOW)), publishedEvents);
     }
 
     @Test
@@ -584,8 +589,10 @@ class RespondConfirmationHandlerTest {
 
         handlerAt(NOW).handle(done(OWNER_ID));
 
-        assertEquals(List.of(new ExchangeCompleted(APPOINTMENT_ID, List.of(REQUESTER_ID, OWNER_ID), false)),
-                publishedEvents);
+        assertEquals(List.of(
+                new ExchangeCompleted(APPOINTMENT_ID, List.of(REQUESTER_ID, OWNER_ID), false),
+                new ExchangeTimelineCompleted(APPOINTMENT_ID, EXCHANGE_ID,
+                        List.of(POST_P0, SOURCE_POST_P1), false, NOW)), publishedEvents);
     }
 
     @Test
@@ -598,8 +605,10 @@ class RespondConfirmationHandlerTest {
 
         handlerAt(NOW).handle(done(REQUESTER_ID));
 
-        assertEquals(List.of(new ExchangeCompleted(APPOINTMENT_ID, List.of(OWNER_ID, REQUESTER_ID), false)),
-                publishedEvents);
+        assertEquals(List.of(
+                new ExchangeCompleted(APPOINTMENT_ID, List.of(OWNER_ID, REQUESTER_ID), false),
+                new ExchangeTimelineCompleted(APPOINTMENT_ID, EXCHANGE_ID,
+                        List.of(POST_P0, SOURCE_POST_P1), false, NOW)), publishedEvents);
     }
 
     @Test
@@ -613,7 +622,7 @@ class RespondConfirmationHandlerTest {
         assertEquals(AppointmentStatus.COMPLETED, stored().getStatus());
         assertEquals(ExchangeStatus.COMPLETED, storedExchange().getStatus());
         assertEquals(1, postPort.completeRequests().size());
-        assertEquals(1, publishedEvents.size());
+        assertEquals(2, publishedEvents.size());
     }
 
     @Test
@@ -625,42 +634,43 @@ class RespondConfirmationHandlerTest {
         assertRejected(ExchangeErrorCode.CONFIRMATION_ALREADY_DECIDED,
                 () -> handlerAt(NOW).handle(done(REQUESTER_ID)));
 
-        assertEquals(1, publishedEvents.size());
+        assertEquals(2, publishedEvents.size());
     }
 
     // ---- exchange-user-connect AC-14 완료가 아니면 발행 없음 ----
 
     @Test
-    @DisplayName("NOT_MET으로 먼저 답하면 이벤트를 발행하지 않는다")
-    void handle_notMet_publishesNothing() {
+    @DisplayName("NOT_MET으로 먼저 답하면 약속 취소 타임라인 이벤트를 한 번 발행한다")
+    void handle_notMet_publishesCancellationTimeline() {
         givenConfirmedAppointment();
 
         handlerAt(NOW).handle(notMet(REQUESTER_ID, NotMetReason.NO_SHOW, null));
 
-        assertTrue(publishedEvents.isEmpty());
+        assertEquals(List.of(new AppointmentCanceled(APPOINTMENT_ID, EXCHANGE_ID,
+                List.of(POST_P0, SOURCE_POST_P1), AppointmentCancellationSource.NOT_MET, NOW)), publishedEvents);
     }
 
     @Test
-    @DisplayName("NOT_MET 뒤 상대가 이유를 남겨도 이벤트를 발행하지 않는다")
-    void handle_reasonAfterNotMet_publishesNothing() {
+    @DisplayName("NOT_MET 뒤 상대가 이유를 남겨도 취소 타임라인 이벤트를 추가 발행하지 않는다")
+    void handle_reasonAfterNotMet_doesNotRepublishTimeline() {
         givenConfirmedAppointment();
 
         handlerAt(NOW).handle(notMet(REQUESTER_ID, NotMetReason.NO_SHOW, null));
         handlerAt(NOW.plus(Duration.ofHours(1))).handle(notMet(OWNER_ID, NotMetReason.SELF_ABSENT, null));
 
-        assertTrue(publishedEvents.isEmpty());
+        assertEquals(1, publishedEvents.size());
     }
 
     @Test
-    @DisplayName("NOT_MET 뒤 상대가 DONE을 보내 EXCHANGE_303이면 이벤트를 발행하지 않는다")
-    void handle_doneAfterNotMet_publishesNothing() {
+    @DisplayName("NOT_MET 뒤 상대가 DONE을 보내 EXCHANGE_303이면 타임라인 이벤트를 추가 발행하지 않는다")
+    void handle_doneAfterNotMet_doesNotRepublishTimeline() {
         givenConfirmedAppointment();
         handlerAt(NOW).handle(notMet(OWNER_ID, NotMetReason.ITEM_MISMATCH, null));
 
         assertRejected(ExchangeErrorCode.CONFIRMATION_ALREADY_DECIDED,
                 () -> handlerAt(NOW).handle(done(REQUESTER_ID)));
 
-        assertTrue(publishedEvents.isEmpty());
+        assertEquals(1, publishedEvents.size());
     }
 
     @Test
@@ -683,7 +693,7 @@ class RespondConfirmationHandlerTest {
         assertRejected(ExchangeErrorCode.CONFIRMATION_ALREADY_ANSWERED,
                 () -> handlerAt(NOW).handle(done(REQUESTER_ID)));
 
-        assertEquals(1, publishedEvents.size());
+        assertEquals(2, publishedEvents.size());
     }
 
     @Test
@@ -864,7 +874,7 @@ class RespondConfirmationHandlerTest {
         assertEquals(ConfirmationAnswer.NOT_MET, stored().replyOf(OWNER_ID).orElseThrow().answer());
         assertEquals(1, postPort.completeRequests().size());
         assertTrue(postPort.releaseRequests().isEmpty());
-        assertEquals(1, publishedEvents.size());
+        assertEquals(2, publishedEvents.size());
     }
 
     @Test
@@ -1039,7 +1049,7 @@ class RespondConfirmationHandlerTest {
 
     private AcceptAppointmentHandler acceptHandlerAt(Instant now) {
         return new AcceptAppointmentHandler(appointmentRepository, exchangeRepository, postLockRepository,
-                postPort, serviceTime(now));
+                postPort, serviceTime(now), event -> { });
     }
 
     private static ServiceTime serviceTime(Instant now) {

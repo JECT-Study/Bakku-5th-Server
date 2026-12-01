@@ -23,7 +23,8 @@ public class ChatMessageMapper {
                 .senderUserId(chatMessage.getSenderUserId())
                 .type(chatMessage.getType())
                 .clientMessageId(chatMessage.getClientMessageId())
-                .requestFingerprint(chatMessage.getRequestFingerprint());
+                .requestFingerprint(chatMessage.getRequestFingerprint())
+                .serverEventKey(chatMessage.getServerEventKey());
         switch (chatMessage.getContent()) {
             case TextContent text -> builder.textContent(text.text())
                     .externalTradeDetected(text.externalTradeDetected());
@@ -64,8 +65,8 @@ public class ChatMessageMapper {
     public static ChatMessage toDomain(ChatMessageEntity entity, List<ChatMessageImageEntity> images) {
         ChatMessageContent content = toContent(entity, images);
         return ChatMessage.of(entity.getId(), entity.getChatRoomId(), entity.getSenderUserId(), entity.getType(),
-                content, entity.getClientMessageId(), entity.getRequestFingerprint(), entity.getCreatedAt(),
-                entity.getUpdatedAt());
+                content, entity.getClientMessageId(), entity.getRequestFingerprint(), entity.getServerEventKey(),
+                entity.getCreatedAt(), entity.getUpdatedAt());
     }
 
     private static ChatMessageContent toContent(ChatMessageEntity entity, List<ChatMessageImageEntity> images) {

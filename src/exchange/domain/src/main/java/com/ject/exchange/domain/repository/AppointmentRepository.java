@@ -5,6 +5,7 @@ import com.ject.exchange.domain.domain.appointment.AppointmentStatus;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -62,4 +63,9 @@ public interface AppointmentRepository {
      * (CH-7, #183)
      */
     Optional<Long> findConfirmedIdByExchangeId(Long exchangeId);
+
+    /**
+     * 주어진 약속 ID별 교환 ID. 존재하지 않는 약속 ID는 결과에서 빠진다 (chat 타임라인 역조회, #204)
+     */
+    Map<Long, Long> findExchangeIdsByAppointmentIdIn(Collection<Long> appointmentIds);
 }

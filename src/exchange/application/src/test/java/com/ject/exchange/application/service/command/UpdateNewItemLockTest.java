@@ -78,7 +78,8 @@ class UpdateNewItemLockTest {
         appointmentRepository = new FakeAppointmentRepository(exchangeRepository, NOW);
         postLockRepository = new FakePostLockRepository(appointmentRepository);
         imagePort = new FakeImagePort();
-        handler = new UpdateNewItemHandler(exchangeRepository, appointmentRepository, postLockRepository, imagePort);
+        handler = new UpdateNewItemHandler(exchangeRepository, appointmentRepository, postLockRepository, imagePort,
+                new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))), event -> { });
     }
 
     // ---- AC-1 ----
@@ -234,7 +235,8 @@ class UpdateNewItemLockTest {
                 () -> appointmentRepository.preload(appointment(APPOINTMENT_ID, EXCHANGE_ID,
                         AppointmentStatus.CONFIRMED, new AppointmentTime(AppointmentTimeType.SCHEDULED, SCHEDULED_AT))));
         UpdateNewItemHandler racingHandler = new UpdateNewItemHandler(exchangeRepository, appointmentRepository,
-                lockAfterAccept, imagePort);
+                lockAfterAccept, imagePort, new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))),
+                event -> { });
 
         // when
         ExchangeException exception = assertThrows(ExchangeException.class,
@@ -254,7 +256,8 @@ class UpdateNewItemLockTest {
         ConfirmOnLockPostLockRepository lockAfterComplete = new ConfirmOnLockPostLockRepository(
                 () -> exchangeRepository.preload(newItemExchange(ExchangeStatus.COMPLETED)));
         UpdateNewItemHandler racingHandler = new UpdateNewItemHandler(exchangeRepository, appointmentRepository,
-                lockAfterComplete, imagePort);
+                lockAfterComplete, imagePort, new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))),
+                event -> { });
 
         // when
         ExchangeException exception = assertThrows(ExchangeException.class,
@@ -291,7 +294,7 @@ class UpdateNewItemLockTest {
         postPort.register(new PostInfo(POST_ID, "치이카와 교환해요", null, OWNER_ID, PostInfo.Status.AVAILABLE));
         AcceptAppointmentHandler acceptHandler = new AcceptAppointmentHandler(appointmentRepository,
                 exchangeRepository, postLockRepository, postPort,
-                new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))));
+                new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))), event -> { });
 
         // when: E-3 → A-4 순서
         handler.handle(validCommand(REQUESTER_ID));

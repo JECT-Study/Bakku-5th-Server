@@ -2,6 +2,7 @@ package com.ject.exchange.application.service.command;
 
 import com.ject.common.core.cqrs.command.CommandHandler;
 import com.ject.common.core.time.ServiceTime;
+import com.ject.common.event.exchange.AppointmentProposed;
 import com.ject.exchange.application.dto.command.ProposeAppointmentCommand;
 import com.ject.exchange.application.dto.dto.PostInfo;
 import com.ject.exchange.application.port.PostPort;
@@ -16,6 +17,7 @@ import com.ject.exchange.domain.exception.ExchangeException;
 import com.ject.exchange.domain.repository.AppointmentRepository;
 import com.ject.exchange.domain.repository.ExchangeRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +39,7 @@ public class ProposeAppointmentHandler implements CommandHandler<ProposeAppointm
     private final PostPort postPort;
     private final UserPort userPort;
     private final ServiceTime serviceTime;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -56,10 +59,12 @@ public class ProposeAppointmentHandler implements CommandHandler<ProposeAppointm
         validatePostOpenForAppointment(exchange.getPostId());
         AppointmentItemIds itemIds = selectItems(exchange, command.offeredItemIds());
 
-        // Todo: 채팅방 "교환을 제안해요" 카드 · 상대 알림
+        // Todo: 상대 알림
         Appointment appointment = Appointment.propose(exchange.getId(), command.proposerId(), receiverId,
                 time, command.place(), itemIds, now);
-        return appointmentRepository.save(appointment).getId();
+        Appointment saved = appointmentRepository.save(appointment);
+        eventPublisher.publishEvent(new AppointmentProposed(saved.getId(), exchange.getId(), now));
+        return saved.getId();
     }
 
     private void validateNoAppointmentInProgress(Long exchangeId, Instant now) {

@@ -2,6 +2,8 @@ package com.ject.chat.application.service;
 
 import com.ject.chat.application.dto.ChatRoomLink;
 import com.ject.chat.application.dto.ChatRoomLinkStatus;
+import com.ject.chat.application.event.ChatMessageChangeType;
+import com.ject.chat.application.event.ChatMessageChanged;
 import com.ject.chat.domain.domain.chatroom.ChatParticipant;
 import com.ject.chat.domain.domain.chatroom.ChatParticipantRole;
 import com.ject.chat.domain.domain.chatroom.ChatRoom;
@@ -41,6 +43,7 @@ class ChatRoomCommandServiceTest {
     private FakeChatRoomRepository chatRoomRepository;
     private FakeChatRoomLockRepository lockRepository;
     private FakeChatMessageRepository chatMessageRepository;
+    private List<Object> publishedEvents;
     private ChatRoomCommandService service;
 
     @BeforeEach
@@ -48,7 +51,9 @@ class ChatRoomCommandServiceTest {
         chatRoomRepository = new FakeChatRoomRepository();
         lockRepository = new FakeChatRoomLockRepository();
         chatMessageRepository = new FakeChatMessageRepository();
-        service = new ChatRoomCommandService(chatRoomRepository, lockRepository, chatMessageRepository);
+        publishedEvents = new ArrayList<>();
+        service = new ChatRoomCommandService(chatRoomRepository, lockRepository, chatMessageRepository,
+                publishedEvents::add);
     }
 
     @Test
@@ -108,6 +113,9 @@ class ChatRoomCommandServiceTest {
         CardContent content = assertInstanceOf(CardContent.class, cardMessage.getContent());
         assertEquals(CardType.EXCHANGE_ITEMS, content.cardType());
         assertEquals(EXCHANGE_ID, content.targetId());
+        assertEquals("exchange:1:room:5:exchange-items-card-created", cardMessage.getServerEventKey());
+        assertEquals(List.of(new ChatMessageChanged(CARD_MESSAGE_ID, ChatMessageChangeType.CREATED)),
+                publishedEvents);
 
         ChatRoom saved = chatRoomRepository.findById(CHAT_ROOM_ID).orElseThrow();
         assertEquals(CARD_MESSAGE_ID, saved.currentParticipantOf(REQUESTER_ID).getLastReadMessageId());
@@ -132,6 +140,7 @@ class ChatRoomCommandServiceTest {
         ChatRoom saved = chatRoomRepository.findById(CHAT_ROOM_ID).orElseThrow();
         assertNull(saved.currentParticipantOf(REQUESTER_ID).getLastReadMessageId());
         assertNull(saved.currentParticipantOf(OWNER_ID).getLastReadMessageId());
+        assertTrue(publishedEvents.isEmpty());
     }
 
     @Test
@@ -255,7 +264,8 @@ class ChatRoomCommandServiceTest {
             }
             ChatMessage saved = ChatMessage.of(CARD_MESSAGE_ID, chatMessage.getChatRoomId(),
                     chatMessage.getSenderUserId(), chatMessage.getType(), chatMessage.getContent(),
-                    chatMessage.getClientMessageId(), chatMessage.getRequestFingerprint(), NOW, NOW);
+                    chatMessage.getClientMessageId(), chatMessage.getRequestFingerprint(),
+                    chatMessage.getServerEventKey(), NOW, NOW);
             messages.add(saved);
             return saved;
         }
@@ -295,6 +305,22 @@ class ChatRoomCommandServiceTest {
                     .filter(message -> lastReadMessageId == null || message.getId() > lastReadMessageId)
                     .filter(message -> message.getSenderUserId() == null || !message.getSenderUserId().equals(memberId))
                     .count();
+        }
+
+        @Override
+        public Optional<ChatMessage> findByServerEventKey(String serverEventKey) {
+            return messages.stream().filter(message -> serverEventKey.equals(message.getServerEventKey())).findFirst();
+        }
+
+        @Override
+        public Optional<ChatMessage> findCard(Long chatRoomId,
+                                              com.ject.chat.domain.domain.message.CardType cardType,
+                                              Long targetId) {
+            return messages.stream()
+                    .filter(message -> message.getChatRoomId().equals(chatRoomId))
+                    .filter(message -> message.getContent() instanceof CardContent card
+                            && card.cardType() == cardType && card.targetId().equals(targetId))
+                    .findFirst();
         }
     }
 }

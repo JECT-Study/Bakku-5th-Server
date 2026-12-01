@@ -207,5 +207,8 @@ class ReadChatMessagesHandlerTest {
             countLastReadMessageId = lastReadMessageId;
             return unreadCount;
         }
+        @Override public Optional<ChatMessage> findByServerEventKey(String serverEventKey) { return Optional.empty(); }
+        @Override public Optional<ChatMessage> findCard(Long chatRoomId,
+                com.ject.chat.domain.domain.message.CardType cardType, Long targetId) { return Optional.empty(); }
     }
 }

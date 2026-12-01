@@ -387,6 +387,9 @@ class SendChatMessageHandlerTest {
         @Override public List<ChatMessage> findAfter(Long chatRoomId, Long afterMessageId) { return List.of(); }
         @Override public boolean existsByIdAndChatRoomId(Long messageId, Long chatRoomId) { return false; }
         @Override public int countUnreadMessages(Long chatRoomId, Long memberId, Long lastReadMessageId) { return 0; }
+        @Override public Optional<ChatMessage> findByServerEventKey(String serverEventKey) { return Optional.empty(); }
+        @Override public Optional<ChatMessage> findCard(Long chatRoomId,
+                com.ject.chat.domain.domain.message.CardType cardType, Long targetId) { return Optional.empty(); }
     }
 
     private static class FakeChatMessageImagePort implements ChatMessageImagePort {

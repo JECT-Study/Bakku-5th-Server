@@ -56,7 +56,7 @@ class ProposeAppointmentPostConnectTest {
         appointmentRepository = new FakeAppointmentRepository(exchangeRepository, NOW);
         postPort = new FakePostPort();
         handler = new ProposeAppointmentHandler(exchangeRepository, appointmentRepository, postPort,
-                new FakeUserPort(), new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))));
+                new FakeUserPort(), new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))), event -> { });
 
         postPort.register(post(POST_P, MEMBER_B, PostInfo.Status.AVAILABLE));
         postPort.register(post(POST_Q1, MEMBER_A, PostInfo.Status.AVAILABLE));

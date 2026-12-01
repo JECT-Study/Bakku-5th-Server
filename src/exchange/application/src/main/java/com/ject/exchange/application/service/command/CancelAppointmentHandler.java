@@ -2,6 +2,8 @@ package com.ject.exchange.application.service.command;
 
 import com.ject.common.core.cqrs.command.CommandHandler;
 import com.ject.common.core.time.ServiceTime;
+import com.ject.common.event.exchange.AppointmentCancellationSource;
+import com.ject.common.event.exchange.AppointmentCanceled;
 import com.ject.exchange.application.dto.command.CancelAppointmentCommand;
 import com.ject.exchange.application.port.PostPort;
 import com.ject.exchange.domain.domain.appointment.Appointment;
@@ -13,9 +15,11 @@ import com.ject.exchange.domain.repository.AppointmentRepository;
 import com.ject.exchange.domain.repository.ExchangeRepository;
 import com.ject.exchange.domain.repository.PostLockRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 
 @Service
@@ -27,6 +31,7 @@ public class CancelAppointmentHandler implements CommandHandler<CancelAppointmen
     private final PostLockRepository postLockRepository;
     private final PostPort postPort;
     private final ServiceTime serviceTime;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -47,10 +52,14 @@ public class CancelAppointmentHandler implements CommandHandler<CancelAppointmen
             exchange.validateActive();
         }
 
-        Appointment canceled = appointment.cancel(command.cancelerId(), serviceTime.now());
+        Instant now = serviceTime.now();
+        Appointment canceled = appointment.cancel(command.cancelerId(), now);
         // post 요청이 실패하면 취소도 남지 않아야 하므로 저장보다 먼저 요청한다 (F-1과 같음)
         postPort.release(postIds);
-        // Todo: 채팅방 "약속이 취소됐어요" 카드 · 상대 알림 · 같은 글 다른 방 "다시 약속을 잡을 수 있어요", 예약 알림 · 교환 확인 취소
-        return appointmentRepository.save(canceled).getId();
+        // Todo: 상대 알림, 예약 알림 · 교환 확인 취소
+        Appointment saved = appointmentRepository.save(canceled);
+        eventPublisher.publishEvent(new AppointmentCanceled(saved.getId(), exchange.getId(), postIds,
+                AppointmentCancellationSource.DIRECT, now));
+        return saved.getId();
     }
 }

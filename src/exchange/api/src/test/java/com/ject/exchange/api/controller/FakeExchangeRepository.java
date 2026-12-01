@@ -6,6 +6,7 @@ import com.ject.exchange.domain.domain.exchange.OfferedItem;
 import com.ject.exchange.domain.repository.ExchangeRepository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +64,16 @@ class FakeExchangeRepository implements ExchangeRepository {
 
     List<Exchange> findAll() {
         return List.copyOf(store.values());
+    }
+
+    @Override
+    public List<Long> findIdsByOfferedSourcePostIdIn(Collection<Long> postIds) {
+        return store.values().stream()
+                .filter(exchange -> exchange.getOfferedItems().stream()
+                        .anyMatch(item -> item.getSourcePostId() != null && postIds.contains(item.getSourcePostId())))
+                .map(Exchange::getId)
+                .distinct()
+                .toList();
     }
 
     private Exchange assignIds(Exchange exchange) {

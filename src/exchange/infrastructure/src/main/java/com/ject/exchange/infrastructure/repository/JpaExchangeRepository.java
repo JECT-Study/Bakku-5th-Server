@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -82,5 +83,13 @@ public class JpaExchangeRepository implements ExchangeRepository {
     @Override
     public boolean existsCompletedByPostIdExcludingExchange(Long postId, Long excludedExchangeId) {
         return exchangeEntityRepository.existsByPostIdAndStatusAndIdNot(postId, ExchangeStatus.COMPLETED, excludedExchangeId);
+    }
+
+    @Override
+    public List<Long> findIdsByOfferedSourcePostIdIn(Collection<Long> postIds) {
+        if (postIds.isEmpty()) {
+            return List.of();
+        }
+        return offeredItemEntityRepository.findDistinctExchangeIdBySourcePostIdIn(postIds);
     }
 }

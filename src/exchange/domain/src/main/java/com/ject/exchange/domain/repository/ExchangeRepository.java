@@ -2,6 +2,8 @@ package com.ject.exchange.domain.repository;
 
 import com.ject.exchange.domain.domain.exchange.Exchange;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface ExchangeRepository {
@@ -23,4 +25,9 @@ public interface ExchangeRepository {
      * 같은 글의 다른 교환(제외할 교환 ID가 아닌) 중 완료(COMPLETED) 상태가 있는지
      */
     boolean existsCompletedByPostIdExcludingExchange(Long postId, Long excludedExchangeId);
+
+    /**
+     * 주어진 글이 첨부(offered item의 sourcePostId)로 쓰인 교환 ID (중복 없음, chat 타임라인 역조회, #204)
+     */
+    List<Long> findIdsByOfferedSourcePostIdIn(Collection<Long> postIds);
 }

@@ -72,7 +72,9 @@ class ExchangeControllerTest {
     void setUp() {
         exchangeRepository = new FakeExchangeRepository();
         commandBus = new FakeCommandBus(new UpdateNewItemHandler(exchangeRepository, new FakeAppointmentRepository(exchangeRepository, NOW),
-                new FakePostLockRepository(), new FakeImagePort()));
+                new FakePostLockRepository(), new FakeImagePort(),
+                new com.ject.common.core.time.ServiceTime(java.time.Clock.fixed(NOW,
+                        java.time.ZoneId.of("Asia/Seoul"))), event -> { }));
         queryBus = new FakeQueryBus(exchangeRepository);
         mockMvc = MockMvcBuilders.standaloneSetup(
                         new ExchangeController(commandBus, queryBus, IMAGE_URL_RESOLVER))

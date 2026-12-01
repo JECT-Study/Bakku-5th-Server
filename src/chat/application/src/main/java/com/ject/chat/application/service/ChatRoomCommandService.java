@@ -3,6 +3,8 @@ package com.ject.chat.application.service;
 import com.ject.chat.application.command.ChatRoomCommand;
 import com.ject.chat.application.dto.ChatRoomLink;
 import com.ject.chat.application.dto.ChatRoomLinkStatus;
+import com.ject.chat.application.event.ChatMessageChangeType;
+import com.ject.chat.application.event.ChatMessageChanged;
 import com.ject.chat.domain.domain.chatroom.ChatRoom;
 import com.ject.chat.domain.domain.message.CardContent;
 import com.ject.chat.domain.domain.message.CardType;
@@ -11,6 +13,7 @@ import com.ject.chat.domain.repository.ChatMessageRepository;
 import com.ject.chat.domain.repository.ChatRoomLockRepository;
 import com.ject.chat.domain.repository.ChatRoomRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +26,7 @@ public class ChatRoomCommandService implements ChatRoomCommand {
     private final ChatRoomRepository chatRoomRepository;
     private final ChatRoomLockRepository chatRoomLockRepository;
     private final ChatMessageRepository chatMessageRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -50,8 +54,16 @@ public class ChatRoomCommandService implements ChatRoomCommand {
         return savedRoom.getId();
     }
 
+    /**
+     * #177 최초 EXCHANGE_ITEMS 카드를 저장한 뒤 같은 chat 트랜잭션에서 {@code ChatMessageChanged(CREATED)}를
+     * 발행한다 (#204, R2)
+     */
     private ChatMessage saveInitialCard(Long chatRoomId, Long exchangeId) {
-        ChatMessage card = ChatMessage.createCard(chatRoomId, new CardContent(CardType.EXCHANGE_ITEMS, exchangeId));
-        return chatMessageRepository.save(card);
+        String serverEventKey = "exchange:" + exchangeId + ":room:" + chatRoomId + ":exchange-items-card-created";
+        ChatMessage card = ChatMessage.createCard(chatRoomId, new CardContent(CardType.EXCHANGE_ITEMS, exchangeId),
+                serverEventKey);
+        ChatMessage saved = chatMessageRepository.save(card);
+        eventPublisher.publishEvent(new ChatMessageChanged(saved.getId(), ChatMessageChangeType.CREATED));
+        return saved;
     }
 }

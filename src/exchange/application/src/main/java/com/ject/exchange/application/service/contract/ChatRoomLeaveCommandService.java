@@ -1,7 +1,10 @@
 package com.ject.exchange.application.service.contract;
 
 import com.ject.common.core.time.ServiceTime;
+import com.ject.common.event.exchange.AppointmentCancellationSource;
+import com.ject.common.event.exchange.AppointmentCanceled;
 import com.ject.common.event.exchange.ExchangeCompleted;
+import com.ject.common.event.exchange.ExchangeTimelineCompleted;
 import com.ject.exchange.application.contract.ChatRoomLeaveAction;
 import com.ject.exchange.application.contract.ChatRoomLeaveCommand;
 import com.ject.exchange.application.contract.ChatRoomLeaveResult;
@@ -110,7 +113,9 @@ public class ChatRoomLeaveCommandService implements ChatRoomLeaveCommand {
                                               List<Long> relatedPostIds) {
         Appointment canceled = appointment.cancel(leavingMemberId, now);
         postPort.release(relatedPostIds);
-        appointmentRepository.save(canceled);
+        Appointment saved = appointmentRepository.save(canceled);
+        eventPublisher.publishEvent(new AppointmentCanceled(saved.getId(), saved.getExchangeId(), relatedPostIds,
+                AppointmentCancellationSource.CHAT_ROOM_LEAVE, now));
         return new ChatRoomLeaveResult(ChatRoomLeaveAction.APPOINTMENT_CANCELED, List.of());
     }
 
@@ -125,6 +130,8 @@ public class ChatRoomLeaveCommandService implements ChatRoomLeaveCommand {
         appointmentRepository.save(completed);
         eventPublisher.publishEvent(new ExchangeCompleted(completed.getId(),
                 List.of(completed.getProposerUserId(), completed.getReceiverUserId()), true));
+        eventPublisher.publishEvent(new ExchangeTimelineCompleted(completed.getId(), exchange.getId(),
+                relatedPostIds, true, now));
         return new ChatRoomLeaveResult(ChatRoomLeaveAction.EXCHANGE_COMPLETED, relatedPostIds);
     }
 }

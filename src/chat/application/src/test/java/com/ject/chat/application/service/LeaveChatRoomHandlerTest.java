@@ -5,6 +5,8 @@ import com.ject.chat.application.dto.ChatLeaveExchangeAction;
 import com.ject.chat.application.dto.ChatLeaveExchangeResult;
 import com.ject.chat.application.dto.LeaveChatRoomResult;
 import com.ject.chat.application.dto.command.LeaveChatRoomCommand;
+import com.ject.chat.application.event.ChatMessageChangeType;
+import com.ject.chat.application.event.ChatMessageChanged;
 import com.ject.chat.application.port.ChatExchangePort;
 import com.ject.chat.domain.domain.chatroom.ChatParticipant;
 import com.ject.chat.domain.domain.chatroom.ChatParticipantRole;
@@ -37,7 +39,6 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -79,7 +80,8 @@ class LeaveChatRoomHandlerTest {
         assertFalse(requester.isNotificationEnabled());
         assertEquals(117L, requester.getLastReadMessageId());
         assertEquals(List.of(SystemMessageCode.COUNTERPART_LEFT), messageRepository.systemCodes());
-        assertTrue(eventPublisher.events.isEmpty());
+        assertEquals(List.of(new ChatMessageChanged(1L, ChatMessageChangeType.CREATED)),
+                eventPublisher.messageChanges());
     }
 
     @Test
@@ -93,14 +95,14 @@ class LeaveChatRoomHandlerTest {
         assertTrue(result.appointmentCanceled());
         assertFalse(result.penaltyApplied());
         assertEquals(List.of(SystemMessageCode.COUNTERPART_LEFT), messageRepository.systemCodes());
-        assertTrue(eventPublisher.events.isEmpty());
+        assertEquals(1, eventPublisher.messageChanges().size());
     }
 
     @Test
     @Tag("AC:183-chatroom-exit-exchange:AC-8")
     @Tag("AC:183-chatroom-exit-exchange:AC-9")
-    @DisplayName("자동 완료는 현재 방을 제외한 다른 방에 중복 없이 안내하고 상대에게만 알림한다")
-    void handle_exchangeCompleted_notifiesUniqueOtherRoomsAndCounterpart() {
+    @DisplayName("자동 완료의 다른 방 안내는 semantic event 경로에 맡기고 현재 방 퇴장과 상대 알림만 처리한다")
+    void handle_exchangeCompleted_delegatesOtherRoomsAndNotifiesCounterpart() {
         ChatRoom other = room(6L, 10L, 303L, 404L, null, true);
         roomRepository.add(other);
         roomRepository.completedRooms = List.of(roomRepository.rooms.get(ROOM_ID), other, other);
@@ -110,9 +112,11 @@ class LeaveChatRoomHandlerTest {
         LeaveChatRoomResult result = handler.handle(new LeaveChatRoomCommand(ROOM_ID, REQUESTER_ID));
 
         assertFalse(result.appointmentCanceled());
-        assertEquals(List.of(SystemMessageCode.OTHER_EXCHANGE_COMPLETED, SystemMessageCode.COUNTERPART_LEFT),
-                messageRepository.systemCodes());
-        NotificationRequested event = assertInstanceOf(NotificationRequested.class, eventPublisher.events.getFirst());
+        assertEquals(List.of(SystemMessageCode.COUNTERPART_LEFT), messageRepository.systemCodes());
+        NotificationRequested event = eventPublisher.events.stream()
+                .filter(NotificationRequested.class::isInstance)
+                .map(NotificationRequested.class::cast)
+                .findFirst().orElseThrow();
         assertEquals(NotificationType.AUTO_COMPLETED, event.type());
         assertEquals(List.of(COUNTERPART_ID), event.receiverIds());
         assertEquals(REQUESTER_ID, event.senderId());
@@ -129,7 +133,8 @@ class LeaveChatRoomHandlerTest {
 
         handler.handle(new LeaveChatRoomCommand(ROOM_ID, REQUESTER_ID));
 
-        assertTrue(eventPublisher.events.isEmpty());
+        assertTrue(eventPublisher.events.stream().noneMatch(NotificationRequested.class::isInstance));
+        assertEquals(1, eventPublisher.messageChanges().size());
     }
 
     @Test
@@ -175,7 +180,13 @@ class LeaveChatRoomHandlerTest {
 
     private static final class FakeChatMessageRepository implements ChatMessageRepository {
         private final List<ChatMessage> messages = new ArrayList<>();
-        @Override public ChatMessage save(ChatMessage message) { messages.add(message); return message; }
+        @Override public ChatMessage save(ChatMessage message) {
+            ChatMessage saved = ChatMessage.of((long) messages.size() + 1, message.getChatRoomId(),
+                    message.getSenderUserId(), message.getType(), message.getContent(), message.getClientMessageId(),
+                    message.getRequestFingerprint(), message.getServerEventKey(), NOW, NOW);
+            messages.add(saved);
+            return saved;
+        }
         List<SystemMessageCode> systemCodes() {
             return messages.stream().map(ChatMessage::getContent).map(SystemContent.class::cast)
                     .map(SystemContent::code).toList();
@@ -186,6 +197,9 @@ class LeaveChatRoomHandlerTest {
         @Override public List<ChatMessage> findAfter(Long chatRoomId, Long afterMessageId) { return List.of(); }
         @Override public boolean existsByIdAndChatRoomId(Long messageId, Long chatRoomId) { return false; }
         @Override public int countUnreadMessages(Long chatRoomId, Long memberId, Long lastReadMessageId) { return 0; }
+        @Override public Optional<ChatMessage> findByServerEventKey(String serverEventKey) { return Optional.empty(); }
+        @Override public Optional<ChatMessage> findCard(Long chatRoomId,
+                com.ject.chat.domain.domain.message.CardType cardType, Long targetId) { return Optional.empty(); }
     }
 
     private static final class FakeChatExchangePort implements ChatExchangePort {
@@ -198,5 +212,9 @@ class LeaveChatRoomHandlerTest {
     private static final class RecordingEventPublisher implements ApplicationEventPublisher {
         private final List<Object> events = new ArrayList<>();
         @Override public void publishEvent(Object event) { events.add(event); }
+        private List<ChatMessageChanged> messageChanges() {
+            return events.stream().filter(ChatMessageChanged.class::isInstance)
+                    .map(ChatMessageChanged.class::cast).toList();
+        }
     }
 }

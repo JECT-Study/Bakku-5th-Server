@@ -1,5 +1,6 @@
 package com.ject.chat.domain.repository;
 
+import com.ject.chat.domain.domain.message.CardType;
 import com.ject.chat.domain.domain.message.ChatMessage;
 
 import java.util.List;
@@ -42,4 +43,14 @@ public interface ChatMessageRepository {
      * CH-5 안 읽은 수 집계. lastReadMessageId보다 id가 크고, memberId가 보내지 않은 해당 방 메시지 수를 센다
      */
     int countUnreadMessages(Long chatRoomId, Long memberId, Long lastReadMessageId);
+
+    /**
+     * server event key로 기존 저장·갱신 결과를 찾는다 (재처리 멱등 판정, #204)
+     */
+    Optional<ChatMessage> findByServerEventKey(String serverEventKey);
+
+    /**
+     * 카드 자연키(chatRoomId, cardType, targetId)로 기존 CARD를 찾는다 (#204)
+     */
+    Optional<ChatMessage> findCard(Long chatRoomId, CardType cardType, Long targetId);
 }

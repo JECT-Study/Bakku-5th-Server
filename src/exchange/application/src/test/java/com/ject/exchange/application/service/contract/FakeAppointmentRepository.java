@@ -7,6 +7,7 @@ import com.ject.exchange.domain.repository.AppointmentRepository;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -82,5 +83,12 @@ class FakeAppointmentRepository implements AppointmentRepository {
     @Override
     public List<Long> findIdsByMemberIdAndStatuses(Long memberId, Collection<AppointmentStatus> statuses) {
         throw new UnsupportedOperationException("조회 계약은 탈퇴 회원의 약속 ID를 조회하지 않는다");
+    }
+
+    @Override
+    public Map<Long, Long> findExchangeIdsByAppointmentIdIn(Collection<Long> appointmentIds) {
+        return appointments.stream()
+                .filter(appointment -> appointmentIds.contains(appointment.getId()))
+                .collect(java.util.stream.Collectors.toMap(Appointment::getId, Appointment::getExchangeId));
     }
 }

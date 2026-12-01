@@ -2,6 +2,8 @@ package com.ject.exchange.application.service.command;
 
 import com.ject.common.core.cqrs.command.CommandHandler;
 import com.ject.common.core.time.ServiceTime;
+import com.ject.common.event.exchange.AppointmentProposalResolution;
+import com.ject.common.event.exchange.AppointmentProposalResolved;
 import com.ject.exchange.application.dto.command.WithdrawAppointmentCommand;
 import com.ject.exchange.domain.domain.appointment.Appointment;
 import com.ject.exchange.domain.domain.exchange.Exchange;
@@ -11,9 +13,11 @@ import com.ject.exchange.domain.repository.AppointmentRepository;
 import com.ject.exchange.domain.repository.ExchangeRepository;
 import com.ject.exchange.domain.repository.PostLockRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 
 @Service
@@ -24,6 +28,7 @@ public class WithdrawAppointmentHandler implements CommandHandler<WithdrawAppoin
     private final ExchangeRepository exchangeRepository;
     private final PostLockRepository postLockRepository;
     private final ServiceTime serviceTime;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -41,8 +46,12 @@ public class WithdrawAppointmentHandler implements CommandHandler<WithdrawAppoin
         appointment.validateProposer(command.withdrawerId());
         exchange.validateActive();
 
-        Appointment withdrawn = appointment.withdraw(command.withdrawerId(), serviceTime.now());
-        // Todo: 채팅방 카드 갱신 (받는 사람 알림은 보내지 않는다, P-07-04)
-        return appointmentRepository.save(withdrawn).getId();
+        Instant now = serviceTime.now();
+        Appointment withdrawn = appointment.withdraw(command.withdrawerId(), now);
+        // Todo: 받는 사람 알림은 보내지 않는다 (P-07-04)
+        Appointment saved = appointmentRepository.save(withdrawn);
+        eventPublisher.publishEvent(new AppointmentProposalResolved(saved.getId(), exchange.getId(),
+                AppointmentProposalResolution.WITHDRAWN, now));
+        return saved.getId();
     }
 }

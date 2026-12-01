@@ -1,5 +1,6 @@
 package com.ject.chat.infrastructure.jpa;
 
+import com.ject.chat.domain.domain.message.CardType;
 import com.ject.chat.infrastructure.entity.ChatMessageEntity;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -37,4 +38,15 @@ public interface ChatMessageEntityRepository extends JpaRepository<ChatMessageEn
             + "and (m.senderUserId is null or m.senderUserId <> :memberId)")
     long countUnreadMessages(@Param("chatRoomId") Long chatRoomId, @Param("memberId") Long memberId,
                               @Param("lastReadMessageId") Long lastReadMessageId);
+
+    /**
+     * server event key로 기존 저장·갱신 결과를 찾는다 (재처리 멱등 판정, #204)
+     */
+    Optional<ChatMessageEntity> findByServerEventKey(String serverEventKey);
+
+    /**
+     * 카드 자연키(chatRoomId, cardType, targetId)로 기존 CARD를 찾는다 (#204)
+     */
+    Optional<ChatMessageEntity> findByChatRoomIdAndCardTypeAndCardTargetId(Long chatRoomId, CardType cardType,
+                                                                            Long cardTargetId);
 }
