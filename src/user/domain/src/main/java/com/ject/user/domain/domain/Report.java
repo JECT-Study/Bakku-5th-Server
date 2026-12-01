@@ -19,9 +19,14 @@ public class Report {
     private final String detail;
     private final Long reportedMemberId;
     private final Instant reportedAt;
+    private ReportStatus status;
+    private ReportAction action;
+    private Instant resolvedAt;
+    private String memo;
 
     private Report(Long id, Long reporterId, ReportTargetType targetType, Long targetId, ReportReason reason,
-                   String detail, Long reportedMemberId, Instant reportedAt) {
+                   String detail, Long reportedMemberId, Instant reportedAt, ReportStatus status,
+                   ReportAction action, Instant resolvedAt, String memo) {
         this.id = id;
         this.reporterId = Objects.requireNonNull(reporterId);
         this.targetType = Objects.requireNonNull(targetType);
@@ -30,6 +35,10 @@ public class Report {
         this.detail = detail;
         this.reportedMemberId = reportedMemberId;
         this.reportedAt = Objects.requireNonNull(reportedAt);
+        this.status = Objects.requireNonNull(status);
+        this.action = action;
+        this.resolvedAt = resolvedAt;
+        this.memo = memo;
     }
 
     /**
@@ -44,7 +53,33 @@ public class Report {
             throw new SelfReportException(reporterId);
         }
         String savedDetail = reason == ReportReason.OTHER && detail != null ? detail.strip() : null;
-        return new Report(null, reporterId, targetType, targetId, reason, savedDetail, member ? targetId : null, now);
+        return new Report(null, reporterId, targetType, targetId, reason, savedDetail, member ? targetId : null, now,
+                ReportStatus.PENDING, null, null, null);
+    }
+
+    /**
+     * 저장된 신고를 되살린다.
+     */
+    public static Report restore(Long id, Long reporterId, ReportTargetType targetType, Long targetId,
+                                 ReportReason reason, String detail, Long reportedMemberId, Instant reportedAt,
+                                 ReportStatus status, ReportAction action, Instant resolvedAt, String memo) {
+        return new Report(id, reporterId, targetType, targetId, reason, detail, reportedMemberId, reportedAt,
+                status, action, resolvedAt, memo);
+    }
+
+    /**
+     * 운영자가 신고를 처리하며 조치를 기록한다 (PM 12/02). 이미 처리한 신고도 다시 처리해 조치를 바꿀 수 있다.
+     *
+     * @param memo 운영자 메모, 비워도 된다
+     * @return 이번 처리로 경고가 취소됐으면 true (경고였다가 조치하지 않기로 바뀐 때)
+     */
+    public boolean resolve(ReportAction action, String memo, Instant now) {
+        boolean warningCanceled = this.action == ReportAction.WARNED && action != ReportAction.WARNED;
+        this.status = ReportStatus.RESOLVED;
+        this.action = Objects.requireNonNull(action);
+        this.resolvedAt = Objects.requireNonNull(now);
+        this.memo = memo == null || memo.isBlank() ? null : memo.strip();
+        return warningCanceled;
     }
 
     public Long getId() {
@@ -77,5 +112,21 @@ public class Report {
 
     public Instant getReportedAt() {
         return reportedAt;
+    }
+
+    public ReportStatus getStatus() {
+        return status;
+    }
+
+    public ReportAction getAction() {
+        return action;
+    }
+
+    public Instant getResolvedAt() {
+        return resolvedAt;
+    }
+
+    public String getMemo() {
+        return memo;
     }
 }

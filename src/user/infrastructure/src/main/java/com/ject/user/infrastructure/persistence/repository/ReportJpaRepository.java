@@ -1,11 +1,14 @@
 package com.ject.user.infrastructure.persistence.repository;
 
+import com.ject.user.domain.domain.ReportStatus;
 import com.ject.user.infrastructure.persistence.entity.ReportJpaEntity;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 public interface ReportJpaRepository extends JpaRepository<ReportJpaEntity, Long> {
@@ -25,4 +28,16 @@ public interface ReportJpaRepository extends JpaRepository<ReportJpaEntity, Long
                                   @Param("targetId") Long targetId, @Param("reason") String reason,
                                   @Param("detail") String detail, @Param("reportedMemberId") Long reportedMemberId,
                                   @Param("reportedAt") Instant reportedAt);
+
+    /**
+     * 운영자가 볼 신고 목록. 오래된 신고부터 본다. status가 null이면 전체, cursorId가 null이면 처음부터.
+     */
+    @Query("""
+            SELECT r FROM ReportJpaEntity r
+            WHERE (:status IS NULL OR r.status = :status)
+              AND (:cursorId IS NULL OR r.id > :cursorId)
+            ORDER BY r.id ASC
+            """)
+    List<ReportJpaEntity> findPage(@Param("status") ReportStatus status,
+                                   @Param("cursorId") Long cursorId, Limit limit);
 }

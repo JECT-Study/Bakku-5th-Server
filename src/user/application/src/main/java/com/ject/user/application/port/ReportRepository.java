@@ -1,7 +1,9 @@
 package com.ject.user.application.port;
 
 import com.ject.user.domain.domain.Report;
+import com.ject.user.domain.domain.ReportStatus;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -15,4 +17,20 @@ public interface ReportRepository {
      * @return 새 신고 id, 이미 신고했으면 empty
      */
     Optional<Long> saveIfAbsent(Report report);
+
+    Optional<Report> findById(Long id);
+
+    /**
+     * 처리 기록을 저장한다. 신고 내용 자체는 바뀌지 않는다.
+     */
+    void save(Report report);
+
+    /**
+     * 운영자가 볼 신고 목록. 오래된 신고부터 본다.
+     *
+     * @param status   PENDING · RESOLVED, null이면 전체
+     * @param cursorId 이 id보다 큰 신고부터, null이면 처음부터
+     * @param size     가져올 개수
+     */
+    List<Report> findAllByStatus(ReportStatus status, Long cursorId, int size);
 }

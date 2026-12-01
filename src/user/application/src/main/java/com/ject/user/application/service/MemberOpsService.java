@@ -1,9 +1,6 @@
 package com.ject.user.application.service;
 
 import com.ject.common.core.time.ServiceTime;
-import com.ject.common.event.notification.NotificationRequested;
-import com.ject.common.event.notification.NotificationTargetType;
-import com.ject.common.event.notification.NotificationType;
 import com.ject.common.event.notification.OperationNoticeKind;
 import com.ject.user.application.port.MemberRepository;
 import com.ject.user.application.port.RefreshTokenRepository;
@@ -11,13 +8,10 @@ import com.ject.user.domain.domain.Member;
 import com.ject.user.domain.exception.MemberNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.List;
-import java.util.Map;
 
 /**
  * 운영자가 신고를 처리할 때 하는 회원 조치 (운영 전용 경로에서만 부른다, PM 12/02).
@@ -32,15 +26,37 @@ public class MemberOpsService {
 
     private final MemberRepository memberRepository;
     private final RefreshTokenRepository refreshTokenRepository;
-    private final ApplicationEventPublisher eventPublisher;
+    private final OperationNoticeSender operationNoticeSender;
     private final ServiceTime serviceTime;
 
     public MemberOpsService(MemberRepository memberRepository, RefreshTokenRepository refreshTokenRepository,
-                            ApplicationEventPublisher eventPublisher, ServiceTime serviceTime) {
+                            OperationNoticeSender operationNoticeSender, ServiceTime serviceTime) {
         this.memberRepository = memberRepository;
         this.refreshTokenRepository = refreshTokenRepository;
-        this.eventPublisher = eventPublisher;
+        this.operationNoticeSender = operationNoticeSender;
         this.serviceTime = serviceTime;
+    }
+
+    /**
+     * 경고. 상태는 바꾸지 않고 경고를 받았음을 알린다. 누적 경고는 신고 처리 기록으로 센다 (A-03-1).
+     *
+     * @throws MemberNotFoundException 없는 회원 · 탈퇴한 회원 (MEMBER_201)
+     */
+    public void warn(Long memberId) {
+        requireActionable(memberId);
+        log.info("운영 조치: 경고. memberId={}", memberId);
+        operationNoticeSender.send(memberId, OperationNoticeKind.WARNED);
+    }
+
+    /**
+     * 경고 취소. 잘못 준 경고를 되돌렸음을 알린다.
+     *
+     * @throws MemberNotFoundException 없는 회원 · 탈퇴한 회원 (MEMBER_201)
+     */
+    public void cancelWarning(Long memberId) {
+        requireActionable(memberId);
+        log.info("운영 조치: 경고 취소. memberId={}", memberId);
+        operationNoticeSender.send(memberId, OperationNoticeKind.WARNING_CANCELED);
     }
 
     /**
@@ -55,7 +71,7 @@ public class MemberOpsService {
         member.restrictUntil(until, serviceTime.now());
         memberRepository.save(member);
         log.info("운영 조치: 기간 이용 제한. memberId={}, until={}", memberId, until);
-        notify(memberId, OperationNoticeKind.RESTRICTED);
+        operationNoticeSender.send(memberId, OperationNoticeKind.RESTRICTED);
     }
 
     /**
@@ -69,7 +85,7 @@ public class MemberOpsService {
         memberRepository.save(member);
         refreshTokenRepository.deleteAllByMemberId(memberId);
         log.info("운영 조치: 영구 정지. memberId={}", memberId);
-        notify(memberId, OperationNoticeKind.BANNED);
+        operationNoticeSender.send(memberId, OperationNoticeKind.BANNED);
     }
 
     /**
@@ -82,7 +98,7 @@ public class MemberOpsService {
         member.liftRestriction();
         memberRepository.save(member);
         log.info("운영 조치: 이용 제한 해제. memberId={}", memberId);
-        notify(memberId, OperationNoticeKind.RESTRICTION_LIFTED);
+        operationNoticeSender.send(memberId, OperationNoticeKind.RESTRICTION_LIFTED);
     }
 
     private Member getMember(Long memberId) {
@@ -91,15 +107,11 @@ public class MemberOpsService {
     }
 
     /**
-     * 조치 결과를 운영 안내 알림으로 알린다. 내 프로필에서 이용 상태를 확인하게 보낸다 (X-01-1 운영 안내 표).
+     * 상태를 바꾸지 않는 조치도 조치할 수 있는 회원인지 확인한다. 없는 회원 · 탈퇴한 회원에게는 알리지 않는다.
      */
-    private void notify(Long memberId, OperationNoticeKind kind) {
-        eventPublisher.publishEvent(new NotificationRequested(
-                NotificationType.OPERATION_NOTICE,
-                List.of(memberId),
-                null,
-                new NotificationRequested.Target(NotificationTargetType.MY_PROFILE, memberId),
-                Map.of(NotificationRequested.OPERATION_NOTICE_KIND, kind.name()),
-                null, null));
+    private void requireActionable(Long memberId) {
+        if (getMember(memberId).isWithdrawn()) {
+            throw new MemberNotFoundException(memberId);
+        }
     }
 }
