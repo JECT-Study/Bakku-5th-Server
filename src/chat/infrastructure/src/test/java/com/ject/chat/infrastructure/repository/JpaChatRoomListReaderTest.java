@@ -150,6 +150,29 @@ class JpaChatRoomListReaderTest extends ChatPostgresTest {
         assertEquals(1, statistics.getPrepareStatementCount());
     }
 
+    @Test
+    @Tag("202-chat-read-realtime-sync")
+    @Tag("AC:202-chat-read-realtime-sync:AC-4")
+    @Tag("AC:202-chat-read-realtime-sync:AC-8")
+    @DisplayName("방 ID 단건 조회는 현재 참여·차단 제외 조건과 최신 읽음 위치를 반영한다")
+    void findByChatRoomId_returnsOnlyVisibleCurrentRoomWithLatestUnreadCount() {
+        Long visibleRoom = insertRoom(201L, 701L, 211L);
+        Long readMessage = insertTextMessage(visibleRoom, 211L, "읽은 메시지", SAME_TIME.minusSeconds(1));
+        insertParticipant(visibleRoom, VIEWER_ID, "OWNER", null, true, readMessage);
+        insertParticipant(visibleRoom, 211L, "REQUESTER", null, true, null);
+        insertTextMessage(visibleRoom, 211L, "안 읽은 메시지", SAME_TIME);
+
+        ChatRoomListReader.Row row = reader.findByChatRoomId(VIEWER_ID, visibleRoom, List.of()).orElseThrow();
+
+        assertEquals(visibleRoom, row.chatRoomId());
+        assertEquals(1, row.unreadCount());
+        assertTrue(reader.findByChatRoomId(VIEWER_ID, visibleRoom, List.of(211L)).isEmpty());
+
+        jdbcTemplate.update("update chat_participant set left_at = now() where chat_room_id = ? and member_id = ?",
+                visibleRoom, VIEWER_ID);
+        assertTrue(reader.findByChatRoomId(VIEWER_ID, visibleRoom, List.of()).isEmpty());
+    }
+
     private Long insertRoom(Long exchangeId, Long postId, Long requesterId) {
         return jdbcTemplate.queryForObject("""
                 insert into chat_room(exchange_id, post_id, requester_id, created_at, updated_at)

@@ -84,7 +84,7 @@ channels:
       updateReadPositionCommand:
         $ref: '#/components/messages/UpdateReadPositionCommand'
     x-stomp-command: SEND
-    x-implementation-status: planned
+    x-implementation-status: implemented
   roomEvents:
     address: /user/queue/chat-rooms/{chatRoomId}
     title: 채팅방 이벤트 구독
@@ -105,7 +105,7 @@ channels:
         $ref: '#/components/messages/CounterpartStatusChangedEvent'
     x-stomp-command: SUBSCRIBE
     x-implementation-status: partial
-    x-implemented-scope: 구독 destination·현재 참여 권한 검증과 messageCreatedEvent 발행만 구현됨
+    x-implemented-scope: 구독 destination·현재 참여 권한 검증과 messageCreatedEvent·readPositionUpdatedEvent 발행 구현
   userChatEvents:
     address: /user/queue/chat-rooms
     title: 사용자 채팅 목록 이벤트 구독
@@ -119,7 +119,7 @@ channels:
         $ref: '#/components/messages/TotalUnreadCountUpdatedEvent'
     x-stomp-command: SUBSCRIBE
     x-implementation-status: partial
-    x-implemented-scope: 인증 Principal만 있으면 구독 허용. 목록 이벤트 발행은 미구현
+    x-implemented-scope: 인증 Principal 구독과 읽음 위치 전진 시 roomSummaryUpdatedEvent·totalUnreadCountUpdatedEvent 발행 구현
   chatCommandErrors:
     address: /user/queue/chat-errors
     title: 채팅 명령 오류 구독
@@ -152,7 +152,7 @@ operations:
     action: receive
     title: 읽음 위치 갱신 명령 수신
     summary: 서버가 마지막 읽음 메시지 ID를 단조 증가시킨다.
-    description: 저장된 위치보다 작은 값은 성공으로 처리하되 기존 위치를 유지한다.
+    description: 저장된 위치보다 작은 값은 성공으로 처리하되 기존 위치를 유지하며 이벤트를 발행하지 않는다.
     channel:
       $ref: '#/channels/readPositionCommand'
     messages:
@@ -161,7 +161,7 @@ operations:
       - $ref: '#/components/securitySchemes/stompBearerAuth'
     tags:
       - name: command
-    x-implementation-status: planned
+    x-implementation-status: implemented
     x-success-event: READ_POSITION_UPDATED
   sendRoomEvents:
     action: send
@@ -180,7 +180,7 @@ operations:
     tags:
       - name: room-event
     x-implementation-status: partial
-    x-implemented-scope: messageCreatedEvent만 저장 트랜잭션 커밋 뒤 발행됨
+    x-implemented-scope: messageCreatedEvent와 실제 읽음 위치 전진 시 readPositionUpdatedEvent가 저장 트랜잭션 커밋 뒤 발행됨
   sendUserChatEvents:
     action: send
     title: 사용자 채팅 목록 이벤트 전송
@@ -195,7 +195,8 @@ operations:
       - $ref: '#/components/securitySchemes/stompBearerAuth'
     tags:
       - name: user-event
-    x-implementation-status: planned
+    x-implementation-status: partial
+    x-implemented-scope: 실제 읽음 위치 전진 시 읽은 회원에게 roomSummaryUpdatedEvent·totalUnreadCountUpdatedEvent 발행 구현
   sendChatCommandErrors:
     action: send
     title: 채팅 명령 오류 전송

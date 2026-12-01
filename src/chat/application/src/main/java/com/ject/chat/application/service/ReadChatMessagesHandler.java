@@ -33,11 +33,13 @@ public class ReadChatMessagesHandler implements CommandHandler<ReadChatMessagesC
             throw new ChatException(ChatErrorCode.MESSAGE_NOT_IN_ROOM);
         }
 
+        Long previousLastReadMessageId = participant.getLastReadMessageId();
         Long actualLastReadMessageId = advanceReadPositionIfNeeded(room, participant, command);
+        boolean advanced = !Objects.equals(previousLastReadMessageId, actualLastReadMessageId);
         int unreadCount = chatMessageRepository.countUnreadMessages(command.chatRoomId(), command.memberId(),
                 actualLastReadMessageId);
 
-        return new ReadMessagesResult(command.chatRoomId(), actualLastReadMessageId, unreadCount);
+        return new ReadMessagesResult(command.chatRoomId(), actualLastReadMessageId, unreadCount, advanced);
     }
 
     /**

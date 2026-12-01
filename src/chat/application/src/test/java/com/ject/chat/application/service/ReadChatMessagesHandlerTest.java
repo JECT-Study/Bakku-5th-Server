@@ -88,7 +88,7 @@ class ReadChatMessagesHandlerTest {
 
         ReadMessagesResult result = handler.handle(command(121L));
 
-        assertEquals(new ReadMessagesResult(ROOM_ID, 121L, 4), result);
+        assertEquals(new ReadMessagesResult(ROOM_ID, 121L, 4, true), result);
         assertEquals(1, roomRepository.saveCount);
         assertEquals(121L, roomRepository.room.currentParticipantOf(MEMBER_ID).getLastReadMessageId());
         assertEquals(ROOM_ID, messageRepository.countRoomId);
@@ -105,12 +105,14 @@ class ReadChatMessagesHandlerTest {
         ReadMessagesResult advanced = handler.handle(command(130L));
 
         assertEquals(130L, advanced.lastReadMessageId());
+        org.junit.jupiter.api.Assertions.assertTrue(advanced.advanced());
         assertEquals(1, roomRepository.saveCount);
 
         roomRepository.saveCount = 0;
         ReadMessagesResult stale = handler.handle(command(121L));
 
         assertEquals(130L, stale.lastReadMessageId());
+        org.junit.jupiter.api.Assertions.assertFalse(stale.advanced());
         assertEquals(0, roomRepository.saveCount);
         assertEquals(130L, messageRepository.countLastReadMessageId);
         assertEquals(2, messageRepository.countCalls);

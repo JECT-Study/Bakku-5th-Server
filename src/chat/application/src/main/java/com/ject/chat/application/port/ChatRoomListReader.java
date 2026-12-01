@@ -8,6 +8,7 @@ import com.ject.chat.application.dto.ChatRoomDirection;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * CH-1 채팅 목록의 chat BC 로컬 데이터(방·참여자·마지막 메시지·안 읽은 수)를 일괄 조회하는 Port. post·user
@@ -27,6 +28,14 @@ public interface ChatRoomListReader {
      * @param excludedCounterpartIds 차단 관계 등으로 제외할 상대 회원 ID
      */
     int sumUnreadCount(Long viewerId, List<Long> excludedCounterpartIds);
+
+    /**
+     * 조회 회원이 현재 참여자(leftAt is null)이고 제외 상대가 아닌 방 한 건을 조회한다 (#202). 0건은
+     * {@code Optional.empty()}, 2건 이상은 데이터 불변식 위반으로 명시적으로 실패한다
+     *
+     * @param excludedCounterpartIds 차단 관계 등으로 제외할 상대 회원 ID
+     */
+    Optional<Row> findByChatRoomId(Long viewerId, Long chatRoomId, List<Long> excludedCounterpartIds);
 
     /**
      * @param viewerId                조회 회원. 현재 참여자(leftAt is null)인 방만 대상이다
