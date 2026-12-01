@@ -3,6 +3,7 @@ package com.ject.notification.application.service;
 import com.ject.common.event.notification.NotificationRequested;
 import com.ject.common.event.notification.NotificationTargetType;
 import com.ject.common.event.notification.NotificationType;
+import com.ject.common.event.notification.OperationNoticeKind;
 import com.ject.notification.application.dto.PushMessage;
 import com.ject.notification.application.port.BlockRelationPort;
 import com.ject.notification.application.port.MemberNicknamePort;
@@ -58,18 +59,14 @@ public class NotificationDispatchService {
             log.warn("아직 보내지 않는 알림 종류라 건너뜀. type={}", request.type());
             return;
         }
-        if (request.senderId() == null) {
-            log.warn("제목에 넣을 상대방(senderId)이 없어 건너뜀. type={}, receiverIds={}", request.type(),
-                    request.receiverIds());
-            return;
-        }
         List<Long> receiverIds = receiversOf(request);
         if (receiverIds.isEmpty()) {
             return;
         }
-        NotificationContent content = NotificationMessages.content(request.type(),
-                memberNicknamePort.getNickname(request.senderId()),
-                request.params().get(NotificationMessages.PRODUCT_NAME));
+        NotificationContent content = contentOf(request);
+        if (content == null) {
+            return;
+        }
         NotificationTargetType targetType = request.target() == null ? null : request.target().type();
         Long targetId = request.target() == null ? null : request.target().id();
 
@@ -82,18 +79,61 @@ public class NotificationDispatchService {
     }
 
     /**
+     * 운영 안내는 종류별 문장과 서비스 이름 제목을 쓰고, 그 밖의 알림은 상대방 닉네임을 제목으로 쓴다 (X-01-1).
+     *
+     * @return 보낼 수 없는 요청이면 null
+     */
+    private NotificationContent contentOf(NotificationRequested request) {
+        String productName = request.params().get(NotificationRequested.PRODUCT_NAME);
+        if (request.type() == NotificationType.OPERATION_NOTICE) {
+            OperationNoticeKind kind = operationNoticeKindOf(request);
+            if (kind == null) {
+                return null;
+            }
+            return NotificationMessages.operationNotice(kind, productName);
+        }
+        if (request.senderId() == null) {
+            log.warn("제목에 넣을 상대방(senderId)이 없어 건너뜀. type={}, receiverIds={}", request.type(),
+                    request.receiverIds());
+            return null;
+        }
+        return NotificationMessages.content(request.type(), memberNicknamePort.getNickname(request.senderId()),
+                productName);
+    }
+
+    private OperationNoticeKind operationNoticeKindOf(NotificationRequested request) {
+        String name = request.params().get(NotificationRequested.OPERATION_NOTICE_KIND);
+        for (OperationNoticeKind kind : OperationNoticeKind.values()) {
+            if (kind.name().equals(name)) {
+                return kind;
+            }
+        }
+        log.warn("운영 안내 종류(params.{})가 없거나 알 수 없어 건너뜀. kind={}, receiverIds={}",
+                NotificationRequested.OPERATION_NOTICE_KIND, name, request.receiverIds());
+        return null;
+    }
+
+    /**
      * 보낸 회원 자신과 보낸 회원과 차단 관계인 회원은 받지 않는다.
      * 약속 취소는 차단으로 확정 약속이 취소될 때도 보내야 해서 차단을 확인하지 않는다 (X-01-1, 결정 A13).
+     * 운영 안내는 운영자가 보내는 꼭 알아야 하는 안내라 차단을 확인하지 않고, 상대방이 없으면 거를 상대도 없다.
      */
     private List<Long> receiversOf(NotificationRequested request) {
         Long senderId = request.senderId();
-        Set<Long> blocked = request.type() == NotificationType.APPOINTMENT_CANCELED
+        if (senderId == null) {
+            return request.receiverIds().stream().distinct().toList();
+        }
+        Set<Long> blocked = ignoresBlock(request.type())
                 ? Set.of()
                 : Set.copyOf(blockRelationPort.getBlockRelatedMemberIds(senderId));
         return request.receiverIds().stream()
                 .filter(receiverId -> !receiverId.equals(senderId) && !blocked.contains(receiverId))
                 .distinct()
                 .toList();
+    }
+
+    private static boolean ignoresBlock(NotificationType type) {
+        return type == NotificationType.APPOINTMENT_CANCELED || type == NotificationType.OPERATION_NOTICE;
     }
 
     /**
