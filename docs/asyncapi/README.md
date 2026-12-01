@@ -68,6 +68,12 @@ HTTP handshake 성공은 인증 완료가 아니다. STOMP `CONNECTED`를 받은
 
 ERROR native header에는 `code`, `status`, `message`, `content-type: application/json`이 함께 온다.
 
+### 다중 session과 token 만료 경계
+
+- access token 검증은 CONNECT 시점에만 수행한다. 연결을 유지하는 동안 만료 시각이 지났다는 사실만으로 서버가 기존 세션을 강제 종료하지 않는다. 다음 transport 단절이나 재연결 때 CONNECT가 다시 검증되고, 만료된 token은 그 시점에 `AUTH_002`로 거절된다.
+- 같은 회원이 여러 기기·탭으로 동시에 연결하면 각 session은 독립적으로 CONNECT·SUBSCRIBE한다. `/user/queue/chat-errors`, `/user/queue/chat-rooms`, `/user/queue/chat-rooms/{chatRoomId}`는 Principal 단위 destination이므로 개인 이벤트·오류가 같은 회원의 모든 활성 session에 전달될 수 있다. 한 session이 끊겨도 나머지 session의 구독과 수신에는 영향이 없다. 다른 회원에게는 전달되지 않는다.
+- 한 session이 같은 destination을 중복으로 SUBSCRIBE하는 것을 서버가 금지하지 않는다. 이 경우 broker가 같은 이벤트를 두 번 전달할 수 있다. 서버의 SEND 명령 처리와 저장은 멱등하므로 command가 두 번 실행되지는 않지만, 중복 delivery 제거는 FE 책임이며 메시지는 `messageId`, 이벤트는 `eventId`로 제거한다.
+
 ## 2. 메시지 보내기
 
 클라이언트는 UUID v7 `requestId`와 `clientMessageId`를 생성하고 낙관적 말풍선을 먼저 표시한다.
@@ -223,6 +229,8 @@ SEND 업무 오류는 `/user/queue/chat-errors`로 오며 연결을 종료하지
 `CHAT_003`은 기존 호환 코드지만 최신 정책에서는 다른 상대와 교환 완료된 방도 대화를 유지하므로 신규 STOMP 전송에서 사용하지 않는다. `CHAT_014`, `CHAT_015`는 게시글별 채팅 목록 REST 전용이다.
 
 ## 7. 재연결과 누락 복구
+
+서버는 연결이 끊긴 동안 발생한 STOMP frame을 보관하거나 재전송하지 않는다. 재연결은 새 CONNECT이므로 인증과 방 구독 권한을 처음부터 다시 확인하며, 끊긴 동안 놓친 상태는 FE가 다음 순서의 REST 호출(CH-1·CH-2·CH-3)로 복구한다.
 
 1. transport 종료 시 지수 백오프로 재연결한다.
 2. `AUTH_002`면 REST 토큰 재발급 후 새 access token으로 CONNECT한다.
