@@ -11,6 +11,10 @@ import com.ject.user.domain.domain.MannerScore;
 import com.ject.user.domain.domain.Member;
 import com.ject.user.domain.domain.MemberStatus;
 import com.ject.user.domain.domain.Nickname;
+import com.ject.user.domain.domain.Report;
+import com.ject.user.domain.domain.ReportAction;
+import com.ject.user.domain.domain.ReportReason;
+import com.ject.user.domain.domain.ReportTargetType;
 import com.ject.user.domain.domain.SocialProvider;
 import com.ject.user.domain.exception.DuplicateNicknameException;
 import com.ject.user.domain.exception.InvalidNicknameException;
@@ -37,12 +41,14 @@ class MemberServiceTest {
     private static final Instant JOINED_AT = Instant.parse("2026-11-01T03:00:00Z");
 
     private FakeMemberRepository memberRepository;
+    private FakeReportRepository reportRepository;
     private MemberService memberService;
 
     @BeforeEach
     void setUp() {
         memberRepository = new FakeMemberRepository();
-        memberService = new MemberService(memberRepository,
+        reportRepository = new FakeReportRepository();
+        memberService = new MemberService(memberRepository, reportRepository,
                 new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))));
     }
 
@@ -204,7 +210,8 @@ class MemberServiceTest {
             }
         };
         Long memberId = raced.save(member("쿠로미덕후", Gender.FEMALE, MemberStatus.ACTIVE)).getId();
-        MemberService service = new MemberService(raced, new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))));
+        MemberService service = new MemberService(raced, new FakeReportRepository(),
+                new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))));
 
         // when & then
         assertThrows(NicknameChangeTooSoonException.class, () -> service.changeNickname(memberId, "하치와레러버"));
@@ -255,6 +262,49 @@ class MemberServiceTest {
         return Member.restore(null, SocialProvider.KAKAO, "hash-" + nickname, new Nickname(nickname),
                 new BirthDate(LocalDate.of(2001, 3, 15)), Gender.FEMALE, MemberStatus.ACTIVE, null, 12, true,
                 JOINED_AT, nicknameChangedAt, null, JOINED_AT, null);
+    }
+
+    @Test
+    @DisplayName("MB-2 경고 횟수는 경고로 처리된 신고 건수다")
+    void getMyInfo_warningCount() {
+        // given
+        Long memberId = memberRepository.save(member("쿠로미덕후", Gender.FEMALE, MemberStatus.ACTIVE)).getId();
+        saveResolvedReport(201L, memberId, ReportAction.WARNED);
+        saveResolvedReport(202L, memberId, ReportAction.WARNED);
+        saveResolvedReport(203L, memberId, ReportAction.NONE);
+        saveResolvedReport(204L, memberId, ReportAction.BANNED);
+
+        // when · then
+        assertEquals(2, memberService.getMyInfo(memberId).warningCount());
+    }
+
+    @Test
+    @DisplayName("MB-2 이용 제한 중이면 해제 일시를 함께 주고, 기간이 지났으면 주지 않는다")
+    void getMyInfo_restrictedUntil() {
+        // given
+        Instant until = NOW.plusSeconds(7 * 24 * 60 * 60);
+        Long restrictedId = memberRepository.save(restrictedMember("제한중", until)).getId();
+        Long endedId = memberRepository.save(restrictedMember("제한끝", NOW.minusSeconds(1))).getId();
+        Long activeId = memberRepository.save(member("이용중", Gender.FEMALE, MemberStatus.ACTIVE)).getId();
+
+        // when · then
+        assertEquals(until, memberService.getMyInfo(restrictedId).restrictedUntil());
+        assertNull(memberService.getMyInfo(endedId).restrictedUntil());
+        assertNull(memberService.getMyInfo(activeId).restrictedUntil());
+        assertEquals(0, memberService.getMyInfo(activeId).warningCount());
+    }
+
+    private void saveResolvedReport(Long reporterId, Long reportedMemberId, ReportAction action) {
+        Report report = Report.create(reporterId, ReportTargetType.MEMBER, reportedMemberId,
+                ReportReason.INAPPROPRIATE_CONTENT, null, NOW);
+        report.resolve(action, null, NOW);
+        reportRepository.saveIfAbsent(report);
+    }
+
+    private static Member restrictedMember(String nickname, Instant until) {
+        return Member.restore(null, SocialProvider.KAKAO, "hash-" + nickname, new Nickname(nickname),
+                new BirthDate(LocalDate.of(2001, 3, 15)), Gender.FEMALE, MemberStatus.RESTRICTED, until, 12, true,
+                JOINED_AT, null, null, JOINED_AT, null);
     }
 
     private static Member member(String nickname, Gender gender, MemberStatus status) {

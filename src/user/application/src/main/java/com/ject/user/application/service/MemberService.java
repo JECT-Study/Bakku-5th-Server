@@ -5,6 +5,7 @@ import com.ject.user.application.dto.MarketingConsent;
 import com.ject.user.application.dto.MyInfo;
 import com.ject.user.application.dto.NicknameChange;
 import com.ject.user.application.port.MemberRepository;
+import com.ject.user.application.port.ReportRepository;
 import com.ject.user.domain.domain.Member;
 import com.ject.user.domain.domain.Nickname;
 import com.ject.user.domain.exception.DuplicateNicknameException;
@@ -23,10 +24,13 @@ import java.time.Instant;
 public class MemberService {
 
     private final MemberRepository memberRepository;
+    private final ReportRepository reportRepository;
     private final ServiceTime serviceTime;
 
-    public MemberService(MemberRepository memberRepository, ServiceTime serviceTime) {
+    public MemberService(MemberRepository memberRepository, ReportRepository reportRepository,
+                         ServiceTime serviceTime) {
         this.memberRepository = memberRepository;
+        this.reportRepository = reportRepository;
         this.serviceTime = serviceTime;
     }
 
@@ -36,7 +40,8 @@ public class MemberService {
      * @throws MemberNotFoundException 없는 회원 · 탈퇴한 회원 (MEMBER_201)
      */
     public MyInfo getMyInfo(Long memberId) {
-        return MyInfo.from(getActiveMember(memberId), serviceTime.now());
+        return MyInfo.from(getActiveMember(memberId), reportRepository.countWarnings(memberId),
+                serviceTime.now());
     }
 
     /**

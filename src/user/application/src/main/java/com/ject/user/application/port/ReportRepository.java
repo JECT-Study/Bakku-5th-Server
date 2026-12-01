@@ -33,4 +33,9 @@ public interface ReportRepository {
      * @param size     가져올 개수
      */
     List<Report> findAllByStatus(ReportStatus status, Long cursorId, int size);
+
+    /**
+     * 누적 경고 횟수 (A-03-1). 신고 처리에서 경고로 기록된 건수를 센다.
+     */
+    int countWarnings(Long memberId);
 }

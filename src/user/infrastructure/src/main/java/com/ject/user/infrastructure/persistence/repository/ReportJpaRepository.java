@@ -40,4 +40,14 @@ public interface ReportJpaRepository extends JpaRepository<ReportJpaEntity, Long
             """)
     List<ReportJpaEntity> findPage(@Param("status") ReportStatus status,
                                    @Param("cursorId") Long cursorId, Limit limit);
+
+    /**
+     * 누적 경고 횟수 (A-03-1).
+     */
+    @Query("""
+            SELECT count(r) FROM ReportJpaEntity r
+            WHERE r.reportedMemberId = :memberId
+              AND r.action = com.ject.user.domain.domain.ReportAction.WARNED
+            """)
+    long countWarnings(@Param("memberId") Long memberId);
 }
