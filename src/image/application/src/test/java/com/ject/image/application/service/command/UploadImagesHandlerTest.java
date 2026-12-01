@@ -11,9 +11,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -66,6 +71,62 @@ class UploadImagesHandlerTest {
 
         assertThrows(ImageTooLargeException.class, () -> handler.handle(command));
         assertTrue(storage.keys().isEmpty());
+    }
+
+    @Test
+    @DisplayName("저장 전에 메타데이터를 지워 GPS는 남지 않고 회전 값은 남는다")
+    void handle_stripsMetadata() {
+        byte[] jpeg = jpegWithGps();
+
+        String key = handler.handle(new UploadImagesCommand(3L, "POST", List.of(upload(jpeg)))).get(0);
+
+        byte[] stored = storage.contentOf(key);
+        assertFalse(new String(stored, StandardCharsets.ISO_8859_1).contains("GPS-37.5563"));
+        assertTrue(new String(stored, StandardCharsets.ISO_8859_1).contains("Exif"));
+        assertTrue(stored.length < jpeg.length);
+    }
+
+    @Test
+    @DisplayName("메타데이터 구조가 깨졌으면 업로드를 막지 않고 원본 그대로 저장한다")
+    void handle_malformedMetadata_storesOriginal() {
+        String key = handler.handle(new UploadImagesCommand(3L, "POST", List.of(upload(ImageBytes.JPEG)))).get(0);
+
+        assertArrayEquals(ImageBytes.JPEG, storage.contentOf(key));
+    }
+
+    private static byte[] jpegWithGps() {
+        byte[] tiff = ByteBuffer.allocate(8 + 2 + 2 * 12 + 4)
+                .put(new byte[]{'M', 'M'}).putShort((short) 42).putInt(8)
+                .putShort((short) 2)
+                .putShort((short) 0x0112).putShort((short) 3).putInt(1).putShort((short) 6).putShort((short) 0)
+                .putShort((short) 0x8825).putShort((short) 4).putInt(1).putInt(100)
+                .putInt(0)
+                .array();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes(new byte[]{(byte) 0xFF, (byte) 0xD8});
+        writeSegment(out, 0xE1, concat("Exif\0\0".getBytes(StandardCharsets.ISO_8859_1), tiff,
+                "GPS-37.5563-126.9236".getBytes(StandardCharsets.ISO_8859_1)));
+        writeSegment(out, 0xDB, new byte[]{0, 1, 2});
+        writeSegment(out, 0xDA, new byte[]{1, 1, 0, 0, 63, 0});
+        out.writeBytes(new byte[]{0x12, 0x34, (byte) 0xFF, 0x00, 0x56, (byte) 0xFF, (byte) 0xD9});
+        return out.toByteArray();
+    }
+
+    private static void writeSegment(ByteArrayOutputStream out, int marker, byte[] payload) {
+        int length = payload.length + 2;
+        out.write(0xFF);
+        out.write(marker);
+        out.write(length >> 8);
+        out.write(length & 0xFF);
+        out.writeBytes(payload);
+    }
+
+    private static byte[] concat(byte[]... parts) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        for (byte[] part : parts) {
+            out.writeBytes(part);
+        }
+        return out.toByteArray();
     }
 
     private static ImageUpload upload(byte[] content) {

@@ -59,6 +59,10 @@ public class InMemoryImageStorage implements ImageStorage {
         return objects.keySet();
     }
 
+    public byte[] contentOf(String key) {
+        return objects.get(key).content();
+    }
+
     public String contentTypeOf(String key) {
         return objects.get(key).contentType();
     }
