@@ -70,6 +70,11 @@ app:
       - /api/v1/terms
       - /api/v1/app/version
       - /api/v1/dev/**
+      # 운영 전용 경로는 회원 토큰이 아니라 X-Ops-Key 헤더로 지킨다 (OpsAuthenticationFilter)
+      - /api/ops/**
+  # 관리자 페이지(H)가 생기기 전까지 쓰는 운영 전용 경로. 키가 없으면 모든 /api/ops/** 요청을 404로 막는다
+  ops:
+    api-key: ${OPS_API_KEY:}
   image:
     base-url: ${IMAGE_BASE_URL:http://localhost:8080}
     cache-max-age: ${IMAGE_CACHE_MAX_AGE:1d}

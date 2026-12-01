@@ -15,8 +15,11 @@ public enum OperationNoticeKind {
     /** 경고가 취소됨 → 내 프로필 */
     WARNING_CANCELED,
 
-    /** 이용이 제한됨 (기간 제한 · 영구 정지) → 내 프로필 */
+    /** 기간 이용이 제한됨 → 내 프로필 */
     RESTRICTED,
+
+    /** 영구 정지됨 → 내 프로필 */
+    BANNED,
 
     /** 이용 제한이 해제됨 → 내 프로필 */
     RESTRICTION_LIFTED,

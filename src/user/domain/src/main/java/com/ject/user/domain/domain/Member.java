@@ -1,6 +1,7 @@
 package com.ject.user.domain.domain;
 
 import com.ject.user.domain.exception.MemberAlreadyWithdrawnException;
+import com.ject.user.domain.exception.MemberNotFoundException;
 import com.ject.user.domain.exception.NicknameChangeTooSoonException;
 import com.ject.user.domain.exception.SameNicknameException;
 
@@ -26,7 +27,7 @@ public class Member {
     private BirthDate birthDate;
     private Gender gender;
     private MemberStatus status;
-    private final Instant restrictedUntil;
+    private Instant restrictedUntil;
     private int completedCount;
     private final MannerScore mannerScore;
     private boolean marketingAgreed;
@@ -115,6 +116,53 @@ public class Member {
         this.gender = null;
         this.status = MemberStatus.WITHDRAWN;
         this.withdrawnAt = now;
+    }
+
+    /**
+     * 운영자가 기간 이용 제한을 적용한다 (P-05-01). 제한 중에는 보기만 되고 게시글 작성 · 교환 요청 · 메시지 · 약속이 막힌다.
+     *
+     * @param until 제한이 풀리는 시각 (7일 · 30일), 지금보다 뒤여야 한다
+     * @throws MemberNotFoundException  탈퇴한 회원 (MEMBER_201)
+     * @throws IllegalArgumentException 제한이 풀리는 시각이 지금이거나 지난 때
+     */
+    public void restrictUntil(Instant until, Instant now) {
+        requireNotWithdrawn();
+        if (until == null || !until.isAfter(now)) {
+            throw new IllegalArgumentException("이용 제한이 풀리는 시각은 지금보다 뒤여야 합니다. until=" + until);
+        }
+        this.status = MemberStatus.RESTRICTED;
+        this.restrictedUntil = until;
+    }
+
+    /**
+     * 운영자가 영구 정지한다. 로그인할 수 없고 상대 화면에는 탈퇴한 회원과 같게 보인다 (A-03-1, P-05-01).
+     *
+     * @throws MemberNotFoundException 탈퇴한 회원 (MEMBER_201)
+     */
+    public void ban() {
+        requireNotWithdrawn();
+        this.status = MemberStatus.BANNED;
+        this.restrictedUntil = null;
+    }
+
+    /**
+     * 운영자가 기간 이용 제한 · 영구 정지를 해제한다. 제한이 아니었어도 이용 중으로 둔다.
+     *
+     * @throws MemberNotFoundException 탈퇴한 회원 (MEMBER_201)
+     */
+    public void liftRestriction() {
+        requireNotWithdrawn();
+        this.status = MemberStatus.ACTIVE;
+        this.restrictedUntil = null;
+    }
+
+    /**
+     * 탈퇴한 회원에게는 운영 조치를 하지 않는다. 조회와 같은 이유로 없는 회원처럼 답한다 (MB-2와 같음).
+     */
+    private void requireNotWithdrawn() {
+        if (isWithdrawn()) {
+            throw new MemberNotFoundException(id);
+        }
     }
 
     /**
