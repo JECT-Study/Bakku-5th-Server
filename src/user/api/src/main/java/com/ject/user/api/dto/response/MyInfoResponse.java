@@ -1,6 +1,7 @@
 package com.ject.user.api.dto.response;
 
 import com.ject.user.api.dto.enums.Gender;
+import com.ject.user.api.dto.enums.MannerTier;
 import com.ject.user.api.dto.enums.SocialProvider;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -36,8 +37,13 @@ public record MyInfoResponse(
         @Schema(description = "가입 시각", example = "2026-11-27T10:00:00+09:00")
         OffsetDateTime createdAt,
 
-        @Schema(description = "매너 지표. 구현 전이라 지금은 null", nullable = true)
-        Double mannerScore,
+        @Schema(description = "매너 지표 숫자. 본인만 숫자를 본다 (G-03-1). 교환 0회면 null", example = "50",
+                nullable = true)
+        Integer mannerScore,
+
+        @Schema(description = "매너 지표 구간 이름. 다른 회원 화면에는 이 이름만 보인다. 교환 0회면 null",
+                example = "GOODS_HUNTER", nullable = true)
+        MannerTier mannerTier,
 
         @Schema(description = "받은 후기 단계별 개수. 출시 후라 지금은 null", nullable = true)
         ReceivedReviewsResponse receivedReviews,

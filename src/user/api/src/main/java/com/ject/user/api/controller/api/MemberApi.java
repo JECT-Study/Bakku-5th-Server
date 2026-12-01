@@ -45,8 +45,8 @@ public interface MemberApi {
 
     @Operation(summary = "MB-2 내 정보",
             description = "마이페이지 요약 · 내 프로필에 씁니다. "
-                    + "매너 지표 · 노쇼 · 경고 · 이용 제한(mannerScore · noShow · warningCount · restrictedUntil)은 "
-                    + "아직 구현 전이라 null입니다. "
+                    + "매너 지표는 숫자(mannerScore)와 구간 이름(mannerTier)을 함께 주고, 교환 0회면 둘 다 null입니다. "
+                    + "노쇼 · 경고 · 이용 제한(noShow · warningCount · restrictedUntil)은 아직 구현 전이라 null입니다. "
                     + "받은 후기(receivedReviews)는 출시 후라 null입니다. "
                     + "에러: MEMBER_201 회원 없음 → 기기 로그인 정보 삭제 후 로그인 화면")
     @GetMapping("/me")

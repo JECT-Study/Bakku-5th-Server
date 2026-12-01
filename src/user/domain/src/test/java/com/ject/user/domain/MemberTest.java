@@ -2,6 +2,8 @@ package com.ject.user.domain;
 
 import com.ject.user.domain.domain.BirthDate;
 import com.ject.user.domain.domain.Gender;
+import com.ject.user.domain.domain.MannerScore;
+import com.ject.user.domain.domain.MannerTier;
 import com.ject.user.domain.domain.Member;
 import com.ject.user.domain.domain.MemberStatus;
 import com.ject.user.domain.domain.Nickname;
@@ -265,6 +267,34 @@ class MemberTest {
                 NOW, null);
         english.changeNickname(new Nickname("bakku"), NOW);
         assertEquals("bakku", english.getNickname().value());
+    }
+
+    @Test
+    @DisplayName("교환이 0회면 매너 지표 숫자 · 구간 이름을 보여 주지 않는다")
+    void mannerBeforeFirstExchange() {
+        // given
+        Member member = restoreWithManner(0, 50);
+
+        // when & then
+        assertNull(member.displayedMannerScore());
+        assertNull(member.mannerTier());
+    }
+
+    @Test
+    @DisplayName("교환이 있으면 매너 지표 숫자는 0~100으로 자른 값이고 구간 이름이 함께 나온다")
+    void mannerAfterExchange() {
+        // given
+        Member member = restoreWithManner(3, 104);
+
+        // when & then
+        assertEquals(100, member.displayedMannerScore());
+        assertEquals(MannerTier.PRO_COLLECTOR, member.mannerTier());
+    }
+
+    private static Member restoreWithManner(int completedCount, int mannerScore) {
+        return Member.restore(1L, SocialProvider.NAVER, "hash", new Nickname("바꾸"),
+                new BirthDate(LocalDate.of(2000, 1, 1)), null, MemberStatus.ACTIVE, null, completedCount,
+                new MannerScore(mannerScore), false, NOW, null, null, NOW, null);
     }
 
     private static Member restoreWithStatus(MemberStatus status) {

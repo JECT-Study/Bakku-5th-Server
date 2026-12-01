@@ -129,7 +129,7 @@ class MemberControllerTest {
     }
 
     @Test
-    @DisplayName("MB-2 로그인한 회원의 내 정보를 주고 구현 전 · 출시 후 필드는 null이다")
+    @DisplayName("MB-2 로그인한 회원의 내 정보 · 매너 지표를 주고 구현 전 · 출시 후 필드는 null이다")
     void getMe_returnsFirstReleaseFields() throws Exception {
         mockMvc.perform(get("/api/v1/members/me").requestAttr(LoginMember.ATTRIBUTE, 7L))
                 .andExpect(status().isOk())
@@ -141,8 +141,10 @@ class MemberControllerTest {
                 .andExpect(jsonPath("$.data.birthDate").value("2001-03-15"))
                 .andExpect(jsonPath("$.data.createdAt").value("2026-11-01T12:00:00+09:00"))
                 .andExpect(jsonPath("$.data", hasEntry(equalTo("nicknameChangeableAt"), nullValue())))
-                .andExpect(jsonPath("$.data", hasEntry(equalTo("mannerScore"), nullValue())))
-                .andExpect(jsonPath("$.data", hasEntry(equalTo("noShow"), nullValue())));
+                .andExpect(jsonPath("$.data.mannerScore").value(50))
+                .andExpect(jsonPath("$.data.mannerTier").value("GOODS_HUNTER"))
+                .andExpect(jsonPath("$.data", hasEntry(equalTo("noShow"), nullValue())))
+                .andExpect(jsonPath("$.data", hasEntry(equalTo("warningCount"), nullValue())));
     }
 
     @Test
@@ -278,7 +280,7 @@ class MemberControllerTest {
         @Override
         public MyInfo getMyInfo(Long memberId) {
             return new MyInfo(memberId, "쿠로미덕후", "KAKAO", LocalDate.of(2001, 3, 15), "FEMALE", 12, null, false,
-                    Instant.parse("2026-11-01T03:00:00Z"));
+                    Instant.parse("2026-11-01T03:00:00Z"), 50, "GOODS_HUNTER");
         }
 
         @Override
