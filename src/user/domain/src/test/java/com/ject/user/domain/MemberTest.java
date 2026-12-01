@@ -9,6 +9,7 @@ import com.ject.user.domain.domain.MemberStatus;
 import com.ject.user.domain.domain.Nickname;
 import com.ject.user.domain.domain.SocialProvider;
 import com.ject.user.domain.exception.MemberAlreadyWithdrawnException;
+import com.ject.user.domain.exception.MemberNotFoundException;
 import com.ject.user.domain.exception.NicknameChangeTooSoonException;
 import com.ject.user.domain.exception.SameNicknameException;
 import com.ject.user.domain.exception.UnderAgeException;
@@ -300,5 +301,68 @@ class MemberTest {
     private static Member restoreWithStatus(MemberStatus status) {
         return Member.restore(1L, SocialProvider.NAVER, "hash", new Nickname("바꾸"),
                 new BirthDate(LocalDate.of(2000, 1, 1)), null, status, null, 3, false, NOW, null, null, NOW, null);
+    }
+
+    @Test
+    @DisplayName("운영자가 기간 이용 제한을 걸면 상태와 해제 일시가 함께 바뀐다")
+    void restrictUntil() {
+        Member member = restoreWithStatus(MemberStatus.ACTIVE);
+        Instant until = NOW.plusSeconds(7 * 24 * 60 * 60);
+
+        member.restrictUntil(until, NOW);
+
+        assertEquals(MemberStatus.RESTRICTED, member.getStatus());
+        assertEquals(until, member.getRestrictedUntil());
+        assertTrue(member.isRestrictedAt(NOW));
+        assertFalse(member.isRestrictedAt(until));
+    }
+
+    @Test
+    @DisplayName("해제 일시가 지금이거나 지난 때면 기간 이용 제한을 걸지 않는다")
+    void restrictUntilRejectsPast() {
+        Member member = restoreWithStatus(MemberStatus.ACTIVE);
+
+        assertThrows(IllegalArgumentException.class, () -> member.restrictUntil(NOW, NOW));
+        assertThrows(IllegalArgumentException.class, () -> member.restrictUntil(NOW.minusSeconds(1), NOW));
+        assertThrows(IllegalArgumentException.class, () -> member.restrictUntil(null, NOW));
+        assertEquals(MemberStatus.ACTIVE, member.getStatus());
+    }
+
+    @Test
+    @DisplayName("영구 정지는 해제 일시를 비우고, 상대 화면에는 탈퇴한 회원처럼 보인다")
+    void ban() {
+        Member member = restoreWithStatus(MemberStatus.ACTIVE);
+        member.restrictUntil(NOW.plusSeconds(60), NOW);
+
+        member.ban();
+
+        assertEquals(MemberStatus.BANNED, member.getStatus());
+        assertNull(member.getRestrictedUntil());
+        assertTrue(member.isBanned());
+        assertTrue(member.appearsWithdrawn());
+    }
+
+    @Test
+    @DisplayName("해제하면 이용 중으로 돌아가고 해제 일시가 비워진다")
+    void liftRestriction() {
+        Member member = restoreWithStatus(MemberStatus.ACTIVE);
+        member.ban();
+
+        member.liftRestriction();
+
+        assertEquals(MemberStatus.ACTIVE, member.getStatus());
+        assertNull(member.getRestrictedUntil());
+        assertFalse(member.isRestrictedAt(NOW));
+    }
+
+    @Test
+    @DisplayName("탈퇴한 회원에게는 운영 조치를 하지 않는다 (MEMBER_201)")
+    void operationOnWithdrawnMember() {
+        Member member = restoreWithStatus(MemberStatus.ACTIVE);
+        member.withdraw(NOW);
+
+        assertThrows(MemberNotFoundException.class, () -> member.restrictUntil(NOW.plusSeconds(60), NOW));
+        assertThrows(MemberNotFoundException.class, member::ban);
+        assertThrows(MemberNotFoundException.class, member::liftRestriction);
     }
 }
