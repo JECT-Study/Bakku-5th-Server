@@ -5,7 +5,7 @@
   "info": {
     "title": "Bakku Chat WebSocket/STOMP API",
     "version": "1.0.0",
-    "description": "바꾸 1:1 채팅의 WebSocket/STOMP 공개 계약이다.\n\n`/ws` transport, CONNECT 인증, 방별 구독, 메시지 전송(TEXT·IMAGE·PLACE) SEND 명령,\n명령 오류(`/user/queue/chat-errors`) 구독·전송, `MESSAGE_CREATED`·`MESSAGE_UPDATED`·\n`READ_POSITION_UPDATED` 방 이벤트 발행은 구현되어 있다. 사용자 전역 목록 이벤트와\n나머지 방 이벤트는 후속 이슈의 구현 계약이며 각 channel·operation의\n`x-implementation-status`로 상태를 구분한다. CARD·SYSTEM 메시지는 도메인 상태 변경이\n커밋된 뒤 저장되고, 그 저장 트랜잭션이 커밋된 뒤 현재 참여자에게 발행된다.\n\nSTOMP CONNECT native header에 `Authorization: Bearer {accessToken}`을 정확히 하나 보낸다.\nHTTP WebSocket handshake 성공이 아니라 STOMP `CONNECTED` 수신을 인증 성공으로 본다.\n",
+    "description": "바꾸 1:1 채팅의 WebSocket/STOMP 공개 계약이다.\n\n`/ws` transport, CONNECT 인증, 방별 구독, 메시지 전송(TEXT·IMAGE·PLACE) SEND 명령,\n명령 오류(`/user/queue/chat-errors`) 구독·전송, `MESSAGE_CREATED`·`MESSAGE_UPDATED`·\n`READ_POSITION_UPDATED` 방 이벤트는 구현되어 있다. `ROOM_STATE_UPDATED`·\n`COUNTERPART_STATUS_CHANGED` 방 이벤트와 `ROOM_SUMMARY_UPDATED`·`ROOM_REMOVED`·\n`TOTAL_UNREAD_COUNT_UPDATED` 사용자 전역 목록 이벤트는 각 channel·operation의\n`x-implemented-scope`에 적힌 원인 범위만 구현되어 있다. CARD·SYSTEM 메시지는 도메인 상태\n변경이 커밋된 뒤 저장되고, 그 저장 트랜잭션이 커밋된 뒤 현재 참여자에게 발행된다.\n\nSTOMP CONNECT native header에 `Authorization: Bearer {accessToken}`을 정확히 하나 보낸다.\nHTTP WebSocket handshake 성공이 아니라 STOMP `CONNECTED` 수신을 인증 성공으로 본다.\n",
     "tags": [
       {
         "name": "connection",
@@ -811,7 +811,7 @@
       },
       "x-stomp-command": "SUBSCRIBE",
       "x-implementation-status": "partial",
-      "x-implemented-scope": "구독 destination·현재 참여 권한 검증과 messageCreatedEvent·messageUpdatedEvent·readPositionUpdatedEvent 발행 구현",
+      "x-implemented-scope": "messageCreatedEvent·messageUpdatedEvent·readPositionUpdatedEvent와 notificationChanged·participantStatusChanged 원인의 roomStateUpdatedEvent, LEFT counterpartStatusChangedEvent 발행 구현",
       "x-parser-unique-object-id": "roomEvents"
     },
     "userChatEvents": {
@@ -1048,7 +1048,7 @@
       },
       "x-stomp-command": "SUBSCRIBE",
       "x-implementation-status": "partial",
-      "x-implemented-scope": "인증 Principal 구독과 읽음 위치 전진 시 roomSummaryUpdatedEvent·totalUnreadCountUpdatedEvent 발행 구현",
+      "x-implemented-scope": "메시지·읽음·알림 변경·명시적 나가기 원인의 roomSummaryUpdatedEvent·roomRemovedEvent(MEMBER_LEFT)·totalUnreadCountUpdatedEvent 발행 구현",
       "x-parser-unique-object-id": "userChatEvents"
     },
     "chatCommandErrors": {
@@ -1227,7 +1227,7 @@
         }
       ],
       "x-implementation-status": "partial",
-      "x-implemented-scope": "messageCreatedEvent·messageUpdatedEvent와 실제 읽음 위치 전진 시 readPositionUpdatedEvent가 저장 트랜잭션 커밋 뒤 발행됨",
+      "x-implemented-scope": "messageCreatedEvent·messageUpdatedEvent·readPositionUpdatedEvent와 notificationChanged·participantStatusChanged 원인의 roomStateUpdatedEvent, LEFT counterpartStatusChangedEvent가 저장 트랜잭션 커밋 뒤 발행됨",
       "x-parser-unique-object-id": "sendRoomEvents"
     },
     "sendUserChatEvents": {
@@ -1249,7 +1249,7 @@
         }
       ],
       "x-implementation-status": "partial",
-      "x-implemented-scope": "실제 읽음 위치 전진 시 읽은 회원에게 roomSummaryUpdatedEvent·totalUnreadCountUpdatedEvent 발행 구현",
+      "x-implemented-scope": "메시지·읽음·알림 변경·명시적 나가기 원인의 roomSummaryUpdatedEvent·roomRemovedEvent(MEMBER_LEFT)·totalUnreadCountUpdatedEvent 발행 구현",
       "x-parser-unique-object-id": "sendUserChatEvents"
     },
     "sendChatCommandErrors": {

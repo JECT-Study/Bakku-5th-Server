@@ -1,6 +1,7 @@
 package com.ject.chat.application.service;
 
 import com.ject.chat.application.dto.command.UpdateRoomNotificationCommand;
+import com.ject.chat.application.event.ChatRoomNotificationChanged;
 import com.ject.chat.domain.domain.chatroom.ChatParticipant;
 import com.ject.chat.domain.domain.chatroom.ChatParticipantRole;
 import com.ject.chat.domain.domain.chatroom.ChatRoom;
@@ -10,10 +11,13 @@ import com.ject.chat.domain.repository.ChatRoomRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.ArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,15 +30,17 @@ class UpdateRoomNotificationHandlerTest {
     private static final Instant NOW = Instant.parse("2026-11-29T08:00:00Z");
 
     private final FakeChatRoomRepository repository = new FakeChatRoomRepository();
+    private final RecordingEventPublisher eventPublisher = new RecordingEventPublisher();
     private UpdateRoomNotificationHandler handler;
 
     @BeforeEach
     void setUp() {
         repository.room = room(null, true);
-        handler = new UpdateRoomNotificationHandler(repository);
+        handler = new UpdateRoomNotificationHandler(repository, eventPublisher);
     }
 
     @Test
+    @Tag("AC:210-chat-room-state-realtime-sync:AC-5")
     @DisplayName("현재 참여자의 알림만 끄고 방 ID를 반환한다")
     void update_disable_savesOnlyMemberSettingAndReturnsRoomId() {
         Long result = handler.handle(command(MEMBER_ID, false));
@@ -46,6 +52,7 @@ class UpdateRoomNotificationHandlerTest {
         assertFalse(repository.room.currentParticipantOf(COUNTERPART_ID).isNotificationEnabled());
         assertEquals(117L, repository.room.currentParticipantOf(MEMBER_ID).getLastReadMessageId());
         assertEquals(90L, repository.room.currentParticipantOf(COUNTERPART_ID).getLastReadMessageId());
+        assertEquals(List.of(new ChatRoomNotificationChanged(ROOM_ID, MEMBER_ID)), eventPublisher.events);
     }
 
     @Test
@@ -58,9 +65,11 @@ class UpdateRoomNotificationHandlerTest {
         assertEquals(ROOM_ID, result);
         assertEquals(true, repository.room.currentParticipantOf(MEMBER_ID).isNotificationEnabled());
         assertEquals(1, repository.saveCount);
+        assertEquals(List.of(new ChatRoomNotificationChanged(ROOM_ID, MEMBER_ID)), eventPublisher.events);
     }
 
     @Test
+    @Tag("AC:210-chat-room-state-realtime-sync:AC-5")
     @DisplayName("현재 값과 같은 요청은 성공하고 저장을 생략한다")
     void update_sameValue_succeedsWithoutSave() {
         Long result = handler.handle(command(MEMBER_ID, true));
@@ -68,6 +77,7 @@ class UpdateRoomNotificationHandlerTest {
         assertEquals(ROOM_ID, result);
         assertEquals(1, repository.lockFindCount);
         assertEquals(0, repository.saveCount);
+        assertEquals(List.of(), eventPublisher.events);
     }
 
     @Test
@@ -80,6 +90,7 @@ class UpdateRoomNotificationHandlerTest {
 
         assertEquals(ChatErrorCode.CHAT_ROOM_NOT_FOUND, exception.getErrorCode());
         assertEquals(0, repository.saveCount);
+        assertEquals(List.of(), eventPublisher.events);
     }
 
     @Test
@@ -94,6 +105,7 @@ class UpdateRoomNotificationHandlerTest {
                 () -> handler.handle(command(MEMBER_ID, false)));
         assertEquals(ChatErrorCode.NOT_CHAT_PARTICIPANT, left.getErrorCode());
         assertEquals(0, repository.saveCount);
+        assertEquals(List.of(), eventPublisher.events);
     }
 
     private static UpdateRoomNotificationCommand command(Long memberId, boolean enabled) {
@@ -131,5 +143,10 @@ class UpdateRoomNotificationHandlerTest {
         @Override public Optional<Long> findChatRoomIdByExchangeId(Long exchangeId) { return Optional.empty(); }
         @Override public int countActiveRequestsByPostId(Long postId) { return 0; }
         @Override public List<ChatRoom> findAllByPostIdIn(java.util.Collection<Long> postIds) { return List.of(); }
+    }
+
+    private static final class RecordingEventPublisher implements ApplicationEventPublisher {
+        private final List<Object> events = new ArrayList<>();
+        @Override public void publishEvent(Object event) { events.add(event); }
     }
 }

@@ -33,9 +33,9 @@ npx --yes @asyncapi/cli@5.0.7 generate fromTemplate \
 | `/user/queue/chat-errors` 구독·명령 오류 전송 | 구현됨 |
 | `MESSAGE_CREATED` 방 이벤트 발행 | 구현됨 |
 | CARD·SYSTEM `MESSAGE_CREATED`, CARD `MESSAGE_UPDATED` 방 이벤트 발행 | 구현됨 |
-| `ROOM_STATE_UPDATED`, `COUNTERPART_STATUS_CHANGED` 실제 발행 | 후속 구현 예정 |
-| `/user/queue/chat-rooms` 목록 구독 허용 | 구현됨 (이벤트 발행은 미구현) |
-| 사용자 채팅 목록 이벤트 실제 발행 | 후속 구현 예정 |
+| `ROOM_STATE_UPDATED`, `COUNTERPART_STATUS_CHANGED` 실제 발행 | 부분 구현 (알림 변경, 명시적 나가기) |
+| `/user/queue/chat-rooms` 목록 구독 허용 | 구현됨 |
+| 사용자 채팅 목록 이벤트(`ROOM_SUMMARY_UPDATED`, `ROOM_REMOVED`, `TOTAL_UNREAD_COUNT_UPDATED`) 실제 발행 | 부분 구현 (메시지·읽음·알림 변경·명시적 나가기) |
 
 문서에 `planned`로 표시된 destination을 현재 서버에 보내면 정상 동작한다고 가정하면 안 된다. 이 문서는 후속 WebSocket 기능이 따라야 할 확정 공개 계약이다. 서버가 만든 CARD·SYSTEM 메시지는 원본 상태 변경 커밋 뒤 저장되며, 저장 커밋 뒤 현재 참여자에게만 전달된다.
 

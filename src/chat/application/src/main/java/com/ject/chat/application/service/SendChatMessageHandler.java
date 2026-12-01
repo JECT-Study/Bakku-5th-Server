@@ -4,6 +4,7 @@ import com.ject.chat.application.dto.ChatInputDisabledReason;
 import com.ject.chat.application.dto.ChatMessageSendType;
 import com.ject.chat.application.dto.ChatPlace;
 import com.ject.chat.application.dto.command.SendChatMessageCommand;
+import com.ject.chat.application.event.ChatUserMessageCreated;
 import com.ject.chat.application.port.ChatMessageImagePort;
 import com.ject.chat.application.port.ChatMessageImageRejectedException;
 import com.ject.chat.application.port.ChatMessageSaveConflictException;
@@ -112,6 +113,7 @@ public class SendChatMessageHandler implements CommandHandler<SendChatMessageCom
         try {
             ChatRoom updatedRoom = room.withAdvancedReadPosition(command.senderUserId(), saved.getId());
             chatRoomRepository.save(updatedRoom);
+            eventPublisher.publishEvent(new ChatUserMessageCreated(saved.getId(), command.senderUserId()));
             publishIfEnabled(command, counterpart);
             return saved.getId();
         } catch (RuntimeException failure) {

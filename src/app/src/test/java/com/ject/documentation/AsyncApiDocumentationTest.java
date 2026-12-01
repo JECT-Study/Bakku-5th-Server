@@ -95,6 +95,30 @@ class AsyncApiDocumentationTest {
         assertTrue(generatedUi.contains("MESSAGE_UPDATED"));
     }
 
+    @Test
+    @Tag("210-chat-room-state-realtime-sync")
+    @Tag("AC:210-chat-room-state-realtime-sync:AC-10")
+    void documentsImplementedRoomStateScopeWithoutClaimingExcludedCauses() throws Exception {
+        String source = mockMvc.perform(get("/asyncapi/chat-v1.yaml"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertSectionStatus(source, "roomEvents:", "userChatEvents:", "partial");
+        assertSectionStatus(source, "userChatEvents:", "chatCommandErrors:", "partial");
+        assertSectionStatus(source, "sendRoomEvents:", "sendUserChatEvents:", "partial");
+        assertSectionStatus(source, "sendUserChatEvents:", "sendChatCommandErrors:", "partial");
+        assertTrue(source.contains("notificationChanged"));
+        assertTrue(source.contains("participantStatusChanged"));
+        assertTrue(source.contains("roomRemovedEvent(MEMBER_LEFT)"));
+
+        String generatedUi = mockMvc.perform(get("/asyncapi/js/app.js"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(generatedUi.contains("notificationChanged"));
+        assertTrue(generatedUi.contains("participantStatusChanged"));
+        assertTrue(generatedUi.contains("roomRemovedEvent(MEMBER_LEFT)"));
+    }
+
     private static void assertSectionStatus(
             String source, String sectionStart, String nextSectionStart, String expectedStatus) {
         int startIndex = source.indexOf(sectionStart);
