@@ -171,8 +171,8 @@ class NotificationRequestedListenerTest {
                                                           NotificationScheduleService scheduleService) {
         return new NotificationRequestedListener(
                 new NotificationAsyncDispatcher(new NotificationDispatchService(notificationRepository,
-                        memberId -> "하치와레러버", memberId -> List.of(), memberIds -> List.of(), pushTokens -> { },
-                        new FakePushSender())),
+                        new FakeNotificationSettingRepository(), memberId -> "하치와레러버", memberId -> List.of(),
+                        memberIds -> List.of(), pushTokens -> { }, new FakePushSender())),
                 scheduleService);
     }
 

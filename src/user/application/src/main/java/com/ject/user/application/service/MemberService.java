@@ -53,7 +53,8 @@ public class MemberService {
     public MarketingConsent updateMarketingConsent(Long memberId, boolean agreed) {
         Member member = getActiveMember(memberId);
         member.changeMarketingConsent(agreed, serviceTime.now());
-        return MarketingConsent.from(memberRepository.save(member));
+        Member saved = memberRepository.save(member);
+        return new MarketingConsent(saved.isMarketingAgreed(), saved.getMarketingChangedAt());
     }
 
     /**

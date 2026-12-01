@@ -8,12 +8,14 @@ import com.ject.notification.application.dto.PushMessage;
 import com.ject.notification.application.port.BlockRelationPort;
 import com.ject.notification.application.port.MemberNicknamePort;
 import com.ject.notification.application.port.NotificationRepository;
+import com.ject.notification.application.port.NotificationSettingRepository;
 import com.ject.notification.application.port.PushSender;
 import com.ject.notification.application.port.PushTokenCleanupPort;
 import com.ject.notification.application.port.PushTokenPort;
 import com.ject.notification.domain.domain.Notification;
 import com.ject.notification.domain.domain.NotificationContent;
 import com.ject.notification.domain.domain.NotificationMessages;
+import com.ject.notification.domain.domain.NotificationSettingType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -32,6 +34,7 @@ public class NotificationDispatchService {
     private static final Logger log = LoggerFactory.getLogger(NotificationDispatchService.class);
 
     private final NotificationRepository notificationRepository;
+    private final NotificationSettingRepository notificationSettingRepository;
     private final MemberNicknamePort memberNicknamePort;
     private final BlockRelationPort blockRelationPort;
     private final PushTokenPort pushTokenPort;
@@ -39,10 +42,12 @@ public class NotificationDispatchService {
     private final PushSender pushSender;
 
     public NotificationDispatchService(NotificationRepository notificationRepository,
+                                       NotificationSettingRepository notificationSettingRepository,
                                        MemberNicknamePort memberNicknamePort, BlockRelationPort blockRelationPort,
                                        PushTokenPort pushTokenPort, PushTokenCleanupPort pushTokenCleanupPort,
                                        PushSender pushSender) {
         this.notificationRepository = notificationRepository;
+        this.notificationSettingRepository = notificationSettingRepository;
         this.memberNicknamePort = memberNicknamePort;
         this.blockRelationPort = blockRelationPort;
         this.pushTokenPort = pushTokenPort;
@@ -75,7 +80,11 @@ public class NotificationDispatchService {
                     .map(receiverId -> Notification.create(receiverId, request.type(), content, targetType, targetId))
                     .toList());
         }
-        push(receiverIds, new PushMessage(request.type(), content.title(), content.body(), targetType, targetId));
+        List<Long> pushReceiverIds = pushAllowedReceivers(request.type(), receiverIds);
+        if (pushReceiverIds.isEmpty()) {
+            return;
+        }
+        push(pushReceiverIds, new PushMessage(request.type(), content.title(), content.body(), targetType, targetId));
     }
 
     /**
@@ -134,6 +143,22 @@ public class NotificationDispatchService {
 
     private static boolean ignoresBlock(NotificationType type) {
         return type == NotificationType.APPOINTMENT_CANCELED || type == NotificationType.OPERATION_NOTICE;
+    }
+
+    /**
+     * 설정 &gt; 알림에서 그 종류를 끈 회원은 푸시를 받지 않는다. 알림 목록 저장은 설정과 관계없이 남긴다 (NT-5 · NT-6).
+     * 토글이 없는 종류(운영 안내 · 교환 확인 · 정보 변동 등)는 그대로 보낸다.
+     */
+    private List<Long> pushAllowedReceivers(NotificationType type, List<Long> receiverIds) {
+        NotificationSettingType settingType = NotificationSettingType.of(type);
+        if (settingType == null) {
+            return receiverIds;
+        }
+        Set<Long> disabled = Set.copyOf(notificationSettingRepository.findDisabledMemberIds(settingType, receiverIds));
+        if (disabled.isEmpty()) {
+            return receiverIds;
+        }
+        return receiverIds.stream().filter(receiverId -> !disabled.contains(receiverId)).toList();
     }
 
     /**

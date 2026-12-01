@@ -126,7 +126,7 @@ class NotificationAsyncConfigTest {
         private volatile boolean fail;
 
         RecordingDispatchService() {
-            super(null, null, null, null, null, null);
+            super(null, null, null, null, null, null, null);
         }
 
         void block() {
