@@ -129,7 +129,7 @@ class OpsReportControllerTest {
         private final List<String> calls = new ArrayList<>();
 
         StubReportOpsService() {
-            super(null, null, null, null);
+            super(null, null, null);
         }
 
         @Override

@@ -38,6 +38,28 @@ public class MemberOpsService {
     }
 
     /**
+     * 경고. 상태는 바꾸지 않고 경고를 받았음을 알린다. 누적 경고는 신고 처리 기록으로 센다 (A-03-1).
+     *
+     * @throws MemberNotFoundException 없는 회원 · 탈퇴한 회원 (MEMBER_201)
+     */
+    public void warn(Long memberId) {
+        requireActionable(memberId);
+        log.info("운영 조치: 경고. memberId={}", memberId);
+        operationNoticeSender.send(memberId, OperationNoticeKind.WARNED);
+    }
+
+    /**
+     * 경고 취소. 잘못 준 경고를 되돌렸음을 알린다.
+     *
+     * @throws MemberNotFoundException 없는 회원 · 탈퇴한 회원 (MEMBER_201)
+     */
+    public void cancelWarning(Long memberId) {
+        requireActionable(memberId);
+        log.info("운영 조치: 경고 취소. memberId={}", memberId);
+        operationNoticeSender.send(memberId, OperationNoticeKind.WARNING_CANCELED);
+    }
+
+    /**
      * 기간 이용 제한. 제한 중에도 보기는 되므로 로그인은 그대로 두고 쓰기만 막힌다 (P-05-01).
      *
      * @param until 제한이 풀리는 시각 (7일 · 30일)
@@ -82,5 +104,14 @@ public class MemberOpsService {
     private Member getMember(Long memberId) {
         return memberRepository.findById(memberId)
                 .orElseThrow(() -> new MemberNotFoundException(memberId));
+    }
+
+    /**
+     * 상태를 바꾸지 않는 조치도 조치할 수 있는 회원인지 확인한다. 없는 회원 · 탈퇴한 회원에게는 알리지 않는다.
+     */
+    private void requireActionable(Long memberId) {
+        if (getMember(memberId).isWithdrawn()) {
+            throw new MemberNotFoundException(memberId);
+        }
     }
 }

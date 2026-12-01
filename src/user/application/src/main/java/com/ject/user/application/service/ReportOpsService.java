@@ -1,7 +1,6 @@
 package com.ject.user.application.service;
 
 import com.ject.common.core.time.ServiceTime;
-import com.ject.common.event.notification.OperationNoticeKind;
 import com.ject.user.application.dto.ReportPage;
 import com.ject.user.application.dto.ResolveReportCommand;
 import com.ject.user.application.port.ReportRepository;
@@ -32,14 +31,12 @@ public class ReportOpsService {
 
     private final ReportRepository reportRepository;
     private final MemberOpsService memberOpsService;
-    private final OperationNoticeSender operationNoticeSender;
     private final ServiceTime serviceTime;
 
     public ReportOpsService(ReportRepository reportRepository, MemberOpsService memberOpsService,
-                            OperationNoticeSender operationNoticeSender, ServiceTime serviceTime) {
+                            ServiceTime serviceTime) {
         this.reportRepository = reportRepository;
         this.memberOpsService = memberOpsService;
-        this.operationNoticeSender = operationNoticeSender;
         this.serviceTime = serviceTime;
     }
 
@@ -84,13 +81,13 @@ public class ReportOpsService {
         log.info("신고 처리. reportId={}, action={}, memberId={}", report.getId(), action, memberId);
 
         switch (action) {
-            case WARNED -> operationNoticeSender.send(memberId, OperationNoticeKind.WARNED);
+            case WARNED -> memberOpsService.warn(memberId);
             case RESTRICTED -> memberOpsService.restrict(memberId, command.until());
             case BANNED -> memberOpsService.ban(memberId);
             // 조치하지 않기로 했는데 경고였다면 경고를 되돌린다
             case NONE -> {
                 if (warningCanceled && memberId != null) {
-                    operationNoticeSender.send(memberId, OperationNoticeKind.WARNING_CANCELED);
+                    memberOpsService.cancelWarning(memberId);
                 }
             }
             // 삭제 자체는 교환글 모듈의 운영 경로에서 한다 (#224). 여기서는 처리 기록만 남긴다

@@ -18,6 +18,7 @@ import com.ject.user.domain.domain.ReportReason;
 import com.ject.user.domain.domain.ReportTargetType;
 import com.ject.user.domain.domain.SocialProvider;
 import com.ject.user.domain.exception.InvalidReportResolutionException;
+import com.ject.user.domain.exception.MemberNotFoundException;
 import com.ject.user.domain.exception.ReportNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -56,7 +57,7 @@ class ReportOpsServiceTest {
         OperationNoticeSender noticeSender = new OperationNoticeSender(publishedEvents::add);
         MemberOpsService memberOpsService = new MemberOpsService(memberRepository, new FakeRefreshTokenRepository(),
                 noticeSender, serviceTime);
-        reportOpsService = new ReportOpsService(reportRepository, memberOpsService, noticeSender, serviceTime);
+        reportOpsService = new ReportOpsService(reportRepository, memberOpsService, serviceTime);
     }
 
     @Test
@@ -229,6 +230,24 @@ class ReportOpsServiceTest {
         assertThrows(InvalidReportResolutionException.class, () ->
                 reportOpsService.resolve(new ResolveReportCommand(reportId, "DELETE_ACCOUNT", null, null, null)));
         assertEquals("PENDING", reportRepository.findById(reportId).orElseThrow().getStatus().name());
+    }
+
+    @Test
+    @DisplayName("없는 회원 · 탈퇴한 회원을 지정하면 조치하지 않는다 (MEMBER_201)")
+    void resolveWithUnknownMember() {
+        // given
+        Long reportId = savePostReport();
+        Long withdrawnId = saveMember("탈퇴할사람");
+        Member withdrawn = memberRepository.findById(withdrawnId).orElseThrow();
+        withdrawn.withdraw(NOW);
+        memberRepository.save(withdrawn);
+
+        // when · then
+        assertThrows(MemberNotFoundException.class, () ->
+                reportOpsService.resolve(new ResolveReportCommand(reportId, "WARNED", 999L, null, null)));
+        assertThrows(MemberNotFoundException.class, () ->
+                reportOpsService.resolve(new ResolveReportCommand(reportId, "WARNED", withdrawnId, null, null)));
+        assertTrue(publishedEvents.isEmpty());
     }
 
     @Test

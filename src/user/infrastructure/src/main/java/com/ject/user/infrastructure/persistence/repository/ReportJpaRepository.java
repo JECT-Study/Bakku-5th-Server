@@ -1,5 +1,6 @@
 package com.ject.user.infrastructure.persistence.repository;
 
+import com.ject.user.domain.domain.ReportStatus;
 import com.ject.user.infrastructure.persistence.entity.ReportJpaEntity;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -37,6 +38,6 @@ public interface ReportJpaRepository extends JpaRepository<ReportJpaEntity, Long
               AND (:cursorId IS NULL OR r.id > :cursorId)
             ORDER BY r.id ASC
             """)
-    List<ReportJpaEntity> findPage(@Param("status") com.ject.user.domain.domain.ReportStatus status,
+    List<ReportJpaEntity> findPage(@Param("status") ReportStatus status,
                                    @Param("cursorId") Long cursorId, Limit limit);
 }

@@ -131,6 +131,31 @@ class MemberOpsServiceTest {
     }
 
     @Test
+    @DisplayName("경고는 상태를 바꾸지 않고 경고 알림만 보낸다")
+    void warn() {
+        // given
+        Long memberId = saveMember("쿠로미덕후");
+
+        // when
+        memberOpsService.warn(memberId);
+
+        // then
+        assertEquals(MemberStatus.ACTIVE, memberRepository.findById(memberId).orElseThrow().getStatus());
+        assertEquals(OperationNoticeKind.WARNED.name(), noticeKindOf(memberId));
+    }
+
+    @Test
+    @DisplayName("경고 취소도 상태를 바꾸지 않고 알림만 보낸다")
+    void cancelWarning() {
+        Long memberId = saveMember("쿠로미덕후");
+
+        memberOpsService.cancelWarning(memberId);
+
+        assertEquals(MemberStatus.ACTIVE, memberRepository.findById(memberId).orElseThrow().getStatus());
+        assertEquals(OperationNoticeKind.WARNING_CANCELED.name(), noticeKindOf(memberId));
+    }
+
+    @Test
     @DisplayName("없는 회원 · 탈퇴한 회원에게는 조치하지 않는다 (MEMBER_201)")
     void withdrawnOrMissingMember() {
         // given
@@ -143,6 +168,9 @@ class MemberOpsServiceTest {
         assertThrows(MemberNotFoundException.class, () -> memberOpsService.ban(withdrawnId));
         assertThrows(MemberNotFoundException.class, () -> memberOpsService.restrict(withdrawnId, UNTIL));
         assertThrows(MemberNotFoundException.class, () -> memberOpsService.ban(999L));
+        assertThrows(MemberNotFoundException.class, () -> memberOpsService.warn(withdrawnId));
+        assertThrows(MemberNotFoundException.class, () -> memberOpsService.warn(999L));
+        assertThrows(MemberNotFoundException.class, () -> memberOpsService.cancelWarning(withdrawnId));
         assertTrue(publishedEvents.isEmpty());
     }
 
