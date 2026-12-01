@@ -184,7 +184,23 @@ public class Member {
      * @return 교환 0회면 지표 대신 안내 문구를 보여 주므로 null
      */
     public MannerTier mannerTier() {
-        return completedCount == 0 ? null : mannerScore.tier();
+        return hasMannerRecord() ? mannerScore.tier() : null;
+    }
+
+    /**
+     * 본인 마이페이지 · 내 프로필에 보이는 매너 지표 숫자 (G-03-1). 구간 이름과 같은 규칙으로 교환 0회면 보여 주지 않는다.
+     *
+     * @return 0~100으로 자른 점수, 교환 0회면 null
+     */
+    public Integer displayedMannerScore() {
+        return hasMannerRecord() ? mannerScore.displayed() : null;
+    }
+
+    /**
+     * 교환 기록이 있어야 매너 지표를 보여 준다. 숫자와 구간 이름이 어긋나지 않게 한 곳에서 판단한다.
+     */
+    private boolean hasMannerRecord() {
+        return completedCount > 0;
     }
 
     public boolean canRejoin(Instant now) {

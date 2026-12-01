@@ -1,5 +1,6 @@
 package com.ject.user.application.dto;
 
+import com.ject.user.domain.domain.MannerTier;
 import com.ject.user.domain.domain.Member;
 
 import java.time.Instant;
@@ -11,6 +12,8 @@ import java.time.LocalDate;
  * @param provider             가입에 쓴 소셜 계정 (KAKAO · NAVER · APPLE)
  * @param gender               선택 입력이라 null 가능
  * @param nicknameChangeableAt 지금 닉네임을 바꿀 수 있으면 null
+ * @param mannerScore          매너 지표 숫자 (0~100), 교환 0회면 null
+ * @param mannerTier           매너 지표 구간 이름 (PRO_COLLECTOR · GOODS_HUNTER · TRAINEE), 교환 0회면 null
  */
 public record MyInfo(
         Long userId,
@@ -21,10 +24,13 @@ public record MyInfo(
         int completedCount,
         Instant nicknameChangeableAt,
         boolean marketingAgreed,
-        Instant createdAt
+        Instant createdAt,
+        Integer mannerScore,
+        String mannerTier
 ) {
 
     public static MyInfo from(Member member, Instant now) {
+        MannerTier tier = member.mannerTier();
         return new MyInfo(
                 member.getId(),
                 member.getNickname().value(),
@@ -34,7 +40,9 @@ public record MyInfo(
                 member.getCompletedCount(),
                 member.nicknameChangeableAt(now),
                 member.isMarketingAgreed(),
-                member.getCreatedAt()
+                member.getCreatedAt(),
+                member.displayedMannerScore(),
+                tier == null ? null : tier.name()
         );
     }
 }

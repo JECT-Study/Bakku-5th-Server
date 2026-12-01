@@ -7,6 +7,7 @@ import com.ject.user.application.dto.NicknameChange;
 import com.ject.user.application.service.MemberService;
 import com.ject.user.domain.domain.BirthDate;
 import com.ject.user.domain.domain.Gender;
+import com.ject.user.domain.domain.MannerScore;
 import com.ject.user.domain.domain.Member;
 import com.ject.user.domain.domain.MemberStatus;
 import com.ject.user.domain.domain.Nickname;
@@ -65,6 +66,24 @@ class MemberServiceTest {
         assertEquals(true, info.marketingAgreed());
         assertEquals(JOINED_AT, info.createdAt());
         assertNull(info.nicknameChangeableAt());
+        assertEquals(MannerScore.START, info.mannerScore());
+        assertEquals("GOODS_HUNTER", info.mannerTier());
+    }
+
+    @Test
+    @DisplayName("MB-2 교환이 0회면 매너 지표 숫자 · 구간 이름은 null")
+    void getMyInfo_beforeFirstExchange() {
+        // given
+        Long memberId = memberRepository.save(Member.restore(null, SocialProvider.KAKAO, "hash-new",
+                new Nickname("새내기"), new BirthDate(LocalDate.of(2001, 3, 15)), null, MemberStatus.ACTIVE, null, 0,
+                true, JOINED_AT, null, null, JOINED_AT, null)).getId();
+
+        // when
+        MyInfo info = memberService.getMyInfo(memberId);
+
+        // then
+        assertNull(info.mannerScore());
+        assertNull(info.mannerTier());
     }
 
     @Test
