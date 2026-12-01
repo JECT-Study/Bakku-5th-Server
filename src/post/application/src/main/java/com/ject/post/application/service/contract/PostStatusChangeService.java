@@ -41,6 +41,12 @@ public class PostStatusChangeService implements PostStatusChanger {
         change(postIds, Post::complete);
     }
 
+    @Override
+    @Transactional
+    public void reopen(List<Long> postIds) {
+        change(postIds, Post::reopen);
+    }
+
     private void change(List<Long> postIds, Consumer<Post> transition) {
         List<Post> posts = new ArrayList<>();
         for (Long postId : new LinkedHashSet<>(postIds)) {

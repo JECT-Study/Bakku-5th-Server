@@ -63,6 +63,44 @@ class PostStatusChangeServiceTest {
     }
 
     @Test
+    @DisplayName("완료 되돌리기: 게시글과 첨부 글이 교환 완료 → 교환 가능")
+    void reopen_all() {
+        Long first = save(PostStatus.COMPLETED);
+        Long second = save(PostStatus.COMPLETED);
+
+        service.reopen(List.of(first, second));
+
+        assertEquals(PostStatus.AVAILABLE, statusOf(first));
+        assertEquals(PostStatus.AVAILABLE, statusOf(second));
+    }
+
+    @Test
+    @DisplayName("완료 되돌리기: 그사이 삭제된 글이 있으면 NOT_FOUND로 거절하고 아무것도 저장하지 않는다")
+    void reopen_deleted_rejectsAll() {
+        Long completed = save(PostStatus.COMPLETED);
+        Long deleted = save(PostStatus.DELETED);
+
+        PostStatusChangeRejectedException e = assertThrows(PostStatusChangeRejectedException.class,
+                () -> service.reopen(List.of(completed, deleted)));
+
+        assertEquals(deleted, e.getPostId());
+        assertEquals(PostStatusChangeRejectedException.Reason.NOT_FOUND, e.getReason());
+        assertEquals(0, postRepository.updateStatusesCalls);
+        assertEquals(PostStatus.COMPLETED, statusOf(completed));
+    }
+
+    @Test
+    @DisplayName("완료 되돌리기: 교환 완료가 아니면 INVALID_STATUS로 거절한다")
+    void reopen_notCompleted_rejectsInvalidStatus() {
+        Long available = save(PostStatus.AVAILABLE);
+
+        PostStatusChangeRejectedException e = assertThrows(PostStatusChangeRejectedException.class,
+                () -> service.reopen(List.of(available)));
+
+        assertEquals(PostStatusChangeRejectedException.Reason.INVALID_STATUS, e.getReason());
+    }
+
+    @Test
     @DisplayName("하나라도 상태가 안 맞으면 INVALID_STATUS로 거절하고 아무것도 저장하지 않는다")
     void reserve_oneInvalid_rejectsAll() {
         Long available = save(PostStatus.AVAILABLE);
