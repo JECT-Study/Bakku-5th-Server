@@ -35,4 +35,13 @@ public interface NotificationRepository {
      * @return 이번에 읽음으로 바꾼 수
      */
     long markAllRead(Long receiverId, Instant readAt, Instant createdFrom);
+
+    /**
+     * 보관 기간이 지난 알림을 지운다 (X-01-1).
+     *
+     * @param createdBefore 이 시각 전에 받은 알림을 지움
+     * @param limit         한 번에 지우는 수. 한 번에 잠그는 행을 제한한다
+     * @return 이번에 지운 수
+     */
+    long deleteOlderThan(Instant createdBefore, int limit);
 }

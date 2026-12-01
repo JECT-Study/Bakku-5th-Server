@@ -7,7 +7,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 class FakeNotificationRepository implements NotificationRepository {
 
@@ -54,6 +56,18 @@ class FakeNotificationRepository implements NotificationRepository {
     @Override
     public long markAllRead(Long receiverId, Instant readAt, Instant createdFrom) {
         return markReadWhere(notification -> notification.getReceiverId().equals(receiverId), readAt, createdFrom);
+    }
+
+    @Override
+    public long deleteOlderThan(Instant createdBefore, int limit) {
+        Set<Long> expiredIds = store.stream()
+                .filter(notification -> notification.getCreatedAt().isBefore(createdBefore))
+                .sorted(Comparator.comparing(Notification::getId))
+                .limit(limit)
+                .map(Notification::getId)
+                .collect(Collectors.toSet());
+        store.removeIf(notification -> expiredIds.contains(notification.getId()));
+        return expiredIds.size();
     }
 
     private int markReadWhere(Predicate<Notification> condition, Instant readAt, Instant createdFrom) {

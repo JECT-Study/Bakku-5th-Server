@@ -52,4 +52,13 @@ public interface NotificationJpaRepository extends JpaRepository<NotificationJpa
             """)
     int markAllRead(@Param("receiverId") Long receiverId, @Param("readAt") Instant readAt,
                     @Param("createdFrom") Instant createdFrom);
+
+    /**
+     * 지울 id를 먼저 뽑아 한 번에 잠그는 행 수를 제한한다. JPQL은 LIMIT을 쓸 수 없어 네이티브 쿼리로 둔다.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "DELETE FROM notification_history WHERE id IN "
+            + "(SELECT id FROM notification_history WHERE created_at < :createdBefore ORDER BY id LIMIT :limit)",
+            nativeQuery = true)
+    int deleteOlderThan(@Param("createdBefore") Instant createdBefore, @Param("limit") int limit);
 }
