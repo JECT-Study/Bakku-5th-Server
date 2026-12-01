@@ -24,6 +24,12 @@ public record NotificationRequested(
         String scheduleKey
 ) {
 
+    /** 문장 뒤에 붙일 교환글 제품명의 params 키 */
+    public static final String PRODUCT_NAME = "productName";
+
+    /** 운영 안내 알림의 종류({@link OperationNoticeKind} 이름) params 키 */
+    public static final String OPERATION_NOTICE_KIND = "operationNoticeKind";
+
     public NotificationRequested {
         Objects.requireNonNull(type);
         receiverIds = List.copyOf(receiverIds);

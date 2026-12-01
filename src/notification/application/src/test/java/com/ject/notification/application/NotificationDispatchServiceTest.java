@@ -3,11 +3,11 @@ package com.ject.notification.application;
 import com.ject.common.event.notification.NotificationRequested;
 import com.ject.common.event.notification.NotificationTargetType;
 import com.ject.common.event.notification.NotificationType;
+import com.ject.common.event.notification.OperationNoticeKind;
 import com.ject.notification.application.dto.PushMessage;
 import com.ject.notification.application.port.PushTokenPort;
 import com.ject.notification.application.service.NotificationDispatchService;
 import com.ject.notification.domain.domain.Notification;
-import com.ject.notification.domain.domain.NotificationMessages;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -102,10 +102,64 @@ class NotificationDispatchServiceTest {
     }
 
     @Test
-    @DisplayName("제목에 넣을 상대방(senderId)이 없으면 저장도 푸시도 하지 않는다")
+    @DisplayName("운영 안내가 아닌 알림에 상대방(senderId)이 없으면 저장도 푸시도 하지 않는다")
     void withoutSender() {
         // when
         dispatchService.dispatch(request(NotificationType.EXCHANGE_CONFIRMATION, List.of(101L), null));
+
+        // then
+        assertTrue(notificationRepository.findAll().isEmpty());
+        assertTrue(pushSender.sent().isEmpty());
+    }
+
+    @Test
+    @DisplayName("운영 안내는 상대방이 없어도 서비스 이름 제목으로 저장하고 푸시를 보낸다")
+    void operationNotice() {
+        // when
+        dispatchService.dispatch(operationNotice(OperationNoticeKind.RESTRICTED, List.of(101L)));
+
+        // then
+        List<Notification> saved = notificationRepository.findAll();
+        assertEquals(1, saved.size());
+        Notification notification = saved.getFirst();
+        assertEquals(101L, notification.getReceiverId());
+        assertEquals(NotificationType.OPERATION_NOTICE, notification.getType());
+        assertEquals("바꾸", notification.getTitle());
+        assertEquals("[포켓몬 카드] 이용약관 위반으로 서비스 이용이 제한됐어요", notification.getBody());
+        assertEquals(NotificationTargetType.MY_PROFILE, notification.getTargetType());
+        assertEquals(1, pushSender.sent().size());
+        assertEquals("바꾸", pushSender.sent().getFirst().message().title());
+    }
+
+    @Test
+    @DisplayName("운영 안내는 차단 관계를 확인하지 않는다 (운영자가 보내는 안내라서)")
+    void operationNoticeIgnoresBlock() {
+        // when
+        dispatchService.dispatch(operationNotice(OperationNoticeKind.WARNED, List.of(505L)));
+
+        // then
+        assertEquals(1, notificationRepository.findAll().size());
+    }
+
+    @Test
+    @DisplayName("운영 안내는 상대방이 실려 와도 차단 관계를 확인하지 않는다")
+    void operationNoticeWithSenderIgnoresBlock() {
+        // when
+        dispatchService.dispatch(new NotificationRequested(NotificationType.OPERATION_NOTICE, List.of(505L),
+                SENDER_ID, CHAT_ROOM,
+                Map.of(NotificationRequested.OPERATION_NOTICE_KIND, OperationNoticeKind.WARNED.name()), null, null));
+
+        // then
+        assertEquals(1, notificationRepository.findAll().size());
+        assertEquals("바꾸", notificationRepository.findAll().getFirst().getTitle());
+    }
+
+    @Test
+    @DisplayName("운영 안내 종류가 없으면 저장도 푸시도 하지 않는다")
+    void operationNoticeWithoutKind() {
+        // when
+        dispatchService.dispatch(new NotificationRequested(NotificationType.OPERATION_NOTICE, List.of(101L), null,
+                CHAT_ROOM, Map.of(), null, null));
 
         // then
         assertTrue(notificationRepository.findAll().isEmpty());
@@ -222,6 +276,13 @@ class NotificationDispatchServiceTest {
 
     private static NotificationRequested request(NotificationType type, List<Long> receiverIds, Long senderId) {
         return new NotificationRequested(type, receiverIds, senderId, CHAT_ROOM,
-                Map.of(NotificationMessages.PRODUCT_NAME, "포켓몬 카드"), null, null);
+                Map.of(NotificationRequested.PRODUCT_NAME, "포켓몬 카드"), null, null);
+    }
+
+    private static NotificationRequested operationNotice(OperationNoticeKind kind, List<Long> receiverIds) {
+        return new NotificationRequested(NotificationType.OPERATION_NOTICE, receiverIds, null,
+                new NotificationRequested.Target(NotificationTargetType.MY_PROFILE, 1L),
+                Map.of(NotificationRequested.PRODUCT_NAME, "포켓몬 카드",
+                        NotificationRequested.OPERATION_NOTICE_KIND, kind.name()), null, null);
     }
 }

@@ -1,0 +1,26 @@
+package com.ject.common.event.notification;
+
+/**
+ * 운영 안내 알림({@link NotificationType#OPERATION_NOTICE})의 종류. 종류마다 문장과 누르면 가는 화면이 다르다 (X-01-1 운영 안내 표).
+ * 노쇼 기록 · 노쇼 취소는 노쇼 기록(MB-8)이 이번 출시 범위가 아니라 두지 않는다.
+ */
+public enum OperationNoticeKind {
+
+    /** 신고된 게시글을 운영자가 삭제함 → 내 게시글 */
+    POST_DELETED,
+
+    /** 경고를 받음 → 내 프로필 */
+    WARNED,
+
+    /** 경고가 취소됨 → 내 프로필 */
+    WARNING_CANCELED,
+
+    /** 이용이 제한됨 (기간 제한 · 영구 정지) → 내 프로필 */
+    RESTRICTED,
+
+    /** 이용 제한이 해제됨 → 내 프로필 */
+    RESTRICTION_LIFTED,
+
+    /** 자동 완료 · 답이 엇갈린 완료를 운영자가 되돌림 → 그 채팅방 */
+    EXCHANGE_COMPLETION_REVERTED
+}
