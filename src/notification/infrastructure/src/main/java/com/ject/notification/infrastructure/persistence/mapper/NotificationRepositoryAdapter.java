@@ -55,6 +55,11 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
         return notificationJpaRepository.markAllRead(receiverId, readAt, createdFrom);
     }
 
+    @Override
+    public long deleteOlderThan(Instant createdBefore, int limit) {
+        return notificationJpaRepository.deleteOlderThan(createdBefore, limit);
+    }
+
     private static NotificationJpaEntity toEntity(Notification notification) {
         return new NotificationJpaEntity(notification.getReceiverId(), notification.getType(),
                 notification.getTitle(), notification.getBody(), notification.getTargetType(),
