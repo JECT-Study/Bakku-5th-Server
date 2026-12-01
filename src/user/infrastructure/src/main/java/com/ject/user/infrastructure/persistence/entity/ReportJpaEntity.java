@@ -1,7 +1,10 @@
 package com.ject.user.infrastructure.persistence.entity;
 
 import com.ject.common.jpa.BaseEntity;
+import com.ject.user.domain.domain.Report;
+import com.ject.user.domain.domain.ReportAction;
 import com.ject.user.domain.domain.ReportReason;
+import com.ject.user.domain.domain.ReportStatus;
 import com.ject.user.domain.domain.ReportTargetType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -45,6 +48,36 @@ public class ReportJpaEntity extends BaseEntity {
     @Column(name = "reported_at", nullable = false, updatable = false)
     private Instant reportedAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private ReportStatus status;
+
+    /** 처리 결과 조치. 경고 횟수는 WARNED 행을 센다 */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 30)
+    private ReportAction action;
+
+    @Column(name = "resolved_at")
+    private Instant resolvedAt;
+
+    @Column(length = 300)
+    private String memo;
+
     protected ReportJpaEntity() {
+    }
+
+    /**
+     * 운영자가 신고를 처리한 결과를 반영한다. 신고 내용 자체는 바꾸지 않는다.
+     */
+    public void applyResolution(ReportStatus status, ReportAction action, Instant resolvedAt, String memo) {
+        this.status = status;
+        this.action = action;
+        this.resolvedAt = resolvedAt;
+        this.memo = memo;
+    }
+
+    public Report toDomain() {
+        return Report.restore(id, reporterId, targetType, targetId, reason, detail, reportedMemberId, reportedAt,
+                status, action, resolvedAt, memo);
     }
 }

@@ -6,6 +6,7 @@ import com.ject.common.event.notification.NotificationTargetType;
 import com.ject.common.event.notification.NotificationType;
 import com.ject.common.event.notification.OperationNoticeKind;
 import com.ject.user.application.service.MemberOpsService;
+import com.ject.user.application.service.OperationNoticeSender;
 import com.ject.user.domain.domain.BirthDate;
 import com.ject.user.domain.domain.Gender;
 import com.ject.user.domain.domain.Member;
@@ -46,7 +47,8 @@ class MemberOpsServiceTest {
         memberRepository = new FakeMemberRepository();
         refreshTokenRepository = new FakeRefreshTokenRepository();
         publishedEvents = new ArrayList<>();
-        memberOpsService = new MemberOpsService(memberRepository, refreshTokenRepository, publishedEvents::add,
+        memberOpsService = new MemberOpsService(memberRepository, refreshTokenRepository,
+                new OperationNoticeSender(publishedEvents::add),
                 new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))));
     }
 
