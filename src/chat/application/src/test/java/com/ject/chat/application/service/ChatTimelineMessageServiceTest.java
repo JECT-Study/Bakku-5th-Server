@@ -4,6 +4,8 @@ import com.ject.chat.application.event.ChatMessageChangeType;
 import com.ject.chat.application.event.ChatMessageChanged;
 import com.ject.chat.application.dto.ChatAppointmentExchange;
 import com.ject.chat.application.port.ChatTimelineExchangePort;
+import com.ject.chat.domain.domain.chatroom.ChatParticipant;
+import com.ject.chat.domain.domain.chatroom.ChatParticipantRole;
 import com.ject.chat.domain.domain.chatroom.ChatRoom;
 import com.ject.chat.domain.domain.message.CardContent;
 import com.ject.chat.domain.domain.message.CardType;
@@ -19,6 +21,10 @@ import com.ject.common.event.exchange.AppointmentConfirmed;
 import com.ject.common.event.exchange.AppointmentProposalResolution;
 import com.ject.common.event.exchange.AppointmentProposalResolved;
 import com.ject.common.event.exchange.AppointmentProposed;
+import com.ject.common.event.notification.NotificationRequested;
+import com.ject.common.event.notification.NotificationTargetType;
+import com.ject.common.event.notification.NotificationType;
+import com.ject.common.event.post.PostDeleted;
 import com.ject.common.event.post.PostUpdated;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -186,18 +192,137 @@ class ChatTimelineMessageServiceTest {
         assertEquals(List.of(SystemMessageCode.ATTACHED_POST_UPDATED), messageRepository.systemCodes(offeredRoomId));
     }
 
+    @Test
+    @Tag("AC:234-post-change-notification:AC-1")
+    @Tag("AC:234-post-change-notification:AC-4")
+    @Tag("AC:234-post-change-notification:AC-7")
+    @DisplayName("게시글 수정은 대상·첨부 방의 남아 있는 상대에게 실제 방 target 알림을 방별 한 번 발행한다")
+    void updateTargetPost_notifiesRemainingCounterpartPerRoom() {
+        Long postId = 61L;
+        Long authorId = 101L;
+        Long targetRoomId = 52L;
+        Long attachedExchangeId = 43L;
+        Long attachedRoomId = 53L;
+        roomRepository.relatedRooms = List.of(
+                room(targetRoomId, 42L, postId, participant(201L, ChatParticipantRole.REQUESTER, true, null),
+                        participant(authorId, ChatParticipantRole.OWNER, true, null)),
+                room(targetRoomId, 42L, postId, participant(201L, ChatParticipantRole.REQUESTER, true, null),
+                        participant(authorId, ChatParticipantRole.OWNER, true, null)));
+        roomRepository.exchangeRoomIds.put(attachedExchangeId, attachedRoomId);
+        roomRepository.roomsById.put(attachedRoomId,
+                room(attachedRoomId, attachedExchangeId, 99L,
+                        participant(authorId, ChatParticipantRole.REQUESTER, true, null),
+                        participant(202L, ChatParticipantRole.OWNER, true, null)));
+        exchangePort.offeredPostExchangeIds = List.of(attachedExchangeId, attachedExchangeId);
+
+        service.updateTargetPost(new PostUpdated(postId, authorId, "수정된 글", OCCURRED_AT));
+
+        List<NotificationRequested> notifications = notificationEvents();
+        assertEquals(2, notifications.size());
+        assertNotification(notifications.get(0), NotificationType.POST_UPDATED, 201L, authorId, targetRoomId,
+                "수정된 글", List.of(201L));
+        assertNotification(notifications.get(1), NotificationType.POST_UPDATED, 202L, authorId, attachedRoomId,
+                "수정된 글", List.of(202L));
+    }
+
+    @Test
+    @Tag("AC:234-post-change-notification:AC-2")
+    @Tag("AC:234-post-change-notification:AC-3")
+    @Tag("AC:234-post-change-notification:AC-6")
+    @DisplayName("게시글 삭제는 나간 상대를 제외하고 남아 있는 방 알림 OFF 상대에게 목록 알림만 발행한다")
+    void deleteTargetPost_excludesLeftCounterpartAndSuppressesPushWhenRoomNotificationOff() {
+        Long postId = 61L;
+        Long authorId = 101L;
+        Long leftRoomId = 52L;
+        Long remainingRoomId = 53L;
+        roomRepository.relatedRooms = List.of(
+                room(leftRoomId, 42L, postId,
+                        participant(201L, ChatParticipantRole.REQUESTER, false, OCCURRED_AT),
+                        participant(authorId, ChatParticipantRole.OWNER, true, null)),
+                room(remainingRoomId, 43L, postId,
+                        participant(202L, ChatParticipantRole.REQUESTER, false, null),
+                        participant(authorId, ChatParticipantRole.OWNER, true, OCCURRED_AT)));
+
+        service.deleteTargetPost(new PostDeleted(postId, authorId, OCCURRED_AT));
+
+        List<NotificationRequested> notifications = notificationEvents();
+        assertEquals(1, notifications.size());
+        assertNotification(notifications.getFirst(), NotificationType.POST_DELETED, 202L, authorId,
+                remainingRoomId, null, List.of());
+    }
+
+    @Test
+    @Tag("AC:234-post-change-notification:AC-5")
+    @DisplayName("같은 수정 이벤트 재처리는 같은 키를 쓰고 서로 다른 수정 시각은 별도 메시지와 알림을 만든다")
+    void updateTargetPost_isIdempotentPerEventAndDistinctAcrossUpdates() {
+        Long postId = 61L;
+        Long authorId = 101L;
+        Long targetRoomId = 52L;
+        roomRepository.relatedRooms = List.of(room(targetRoomId, 42L, postId,
+                participant(201L, ChatParticipantRole.REQUESTER, true, null),
+                participant(authorId, ChatParticipantRole.OWNER, true, null)));
+        PostUpdated first = new PostUpdated(postId, authorId, "첫 수정", OCCURRED_AT);
+        PostUpdated second = new PostUpdated(postId, authorId, "두 번째 수정", OCCURRED_AT.plusSeconds(1));
+
+        service.updateTargetPost(first);
+        service.updateTargetPost(first);
+        service.updateTargetPost(second);
+
+        assertEquals(2, messageRepository.systemCodes(targetRoomId).size());
+        List<NotificationRequested> notifications = notificationEvents();
+        assertEquals(3, notifications.size());
+        assertEquals(notifications.get(0).notificationKey(), notifications.get(1).notificationKey());
+        assertEquals("post:61:updated:2026-12-01T01:00:00Z:room:52", notifications.get(0).notificationKey());
+        assertEquals("post:61:updated:2026-12-01T01:00:01Z:room:52", notifications.get(2).notificationKey());
+    }
+
+    private List<NotificationRequested> notificationEvents() {
+        return publishedEvents.stream()
+                .filter(NotificationRequested.class::isInstance)
+                .map(NotificationRequested.class::cast)
+                .toList();
+    }
+
+    private static void assertNotification(NotificationRequested notification, NotificationType type,
+                                           Long receiverId, Long senderId, Long roomId, String productName,
+                                           List<Long> pushReceiverIds) {
+        assertEquals(type, notification.type());
+        assertEquals(List.of(receiverId), notification.receiverIds());
+        assertEquals(senderId, notification.senderId());
+        assertEquals(new NotificationRequested.Target(NotificationTargetType.CHAT_ROOM, roomId),
+                notification.target());
+        assertEquals(productName == null ? Map.of() : Map.of(NotificationRequested.PRODUCT_NAME, productName),
+                notification.params());
+        assertEquals(pushReceiverIds, notification.pushReceiverIds());
+    }
+
     private static ChatRoom room(Long roomId, Long exchangeId, Long postId) {
         return ChatRoom.of(roomId, exchangeId, postId, 101L, List.of(), OCCURRED_AT, OCCURRED_AT);
     }
 
+    private static ChatRoom room(Long roomId, Long exchangeId, Long postId, ChatParticipant... participants) {
+        return ChatRoom.of(roomId, exchangeId, postId, participants[0].getMemberId(), List.of(participants),
+                OCCURRED_AT, OCCURRED_AT);
+    }
+
+    private static ChatParticipant participant(Long memberId, ChatParticipantRole role, boolean notificationEnabled,
+                                               Instant leftAt) {
+        return ChatParticipant.of(memberId, null, memberId, role, leftAt, notificationEnabled, null,
+                OCCURRED_AT, OCCURRED_AT);
+    }
+
     private static final class FakeChatRoomRepository implements ChatRoomRepository {
         private final Map<Long, Long> exchangeRoomIds = new HashMap<>();
+        private final Map<Long, ChatRoom> roomsById = new HashMap<>();
         private final List<Long> lockedRoomIds = new ArrayList<>();
         private List<ChatRoom> relatedRooms = List.of();
         @Override public ChatRoom save(ChatRoom chatRoom) { throw new AssertionError("타임라인 처리는 방을 저장하지 않는다"); }
         @Override public Optional<ChatRoom> findById(Long id) { return Optional.empty(); }
         @Override public Optional<ChatRoom> findByIdForUpdate(Long id) {
             lockedRoomIds.add(id);
+            if (roomsById.containsKey(id)) {
+                return Optional.of(roomsById.get(id));
+            }
             Optional<ChatRoom> relatedRoom = relatedRooms.stream()
                     .filter(room -> room.getId().equals(id))
                     .findFirst();
