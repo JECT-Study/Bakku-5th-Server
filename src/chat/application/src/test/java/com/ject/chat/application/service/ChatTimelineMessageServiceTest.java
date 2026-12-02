@@ -252,6 +252,79 @@ class ChatTimelineMessageServiceTest {
     }
 
     @Test
+    @DisplayName("게시글 삭제는 대상 방과 첨부 전용 방의 메시지·알림 의미를 구분하고 대상 의미를 우선한다")
+    void deleteTargetPost_distinguishesTargetAndAttachedDeletion() {
+        Long postId = 61L;
+        Long authorId = 101L;
+        Long targetRoomId = 52L;
+        Long attachedExchangeId = 43L;
+        Long attachedRoomId = 53L;
+        Long overlappingExchangeId = 44L;
+        roomRepository.relatedRooms = List.of(room(targetRoomId, 42L, postId,
+                participant(201L, ChatParticipantRole.REQUESTER, true, null),
+                participant(authorId, ChatParticipantRole.OWNER, true, null)));
+        roomRepository.exchangeRoomIds.put(attachedExchangeId, attachedRoomId);
+        roomRepository.roomsById.put(attachedRoomId,
+                room(attachedRoomId, attachedExchangeId, 99L,
+                        participant(authorId, ChatParticipantRole.REQUESTER, true, null),
+                        participant(202L, ChatParticipantRole.OWNER, false, null)));
+        roomRepository.exchangeRoomIds.put(overlappingExchangeId, targetRoomId);
+        exchangePort.offeredPostExchangeIds = List.of(attachedExchangeId, overlappingExchangeId);
+
+        service.deleteTargetPost(new PostDeleted(postId, authorId, OCCURRED_AT));
+
+        List<ChatMessage> targetMessages = messageRepository.messages.stream()
+                .filter(message -> message.getChatRoomId().equals(targetRoomId))
+                .toList();
+        List<ChatMessage> attachedMessages = messageRepository.messages.stream()
+                .filter(message -> message.getChatRoomId().equals(attachedRoomId))
+                .toList();
+        assertEquals(1, targetMessages.size());
+        assertEquals("TARGET_POST_DELETED",
+                assertInstanceOf(SystemContent.class, targetMessages.getFirst().getContent()).code().name());
+        assertEquals(1, attachedMessages.size());
+        SystemContent attachedContent =
+                assertInstanceOf(SystemContent.class, attachedMessages.getFirst().getContent());
+        assertEquals("ATTACHED_POST_DELETED", attachedContent.code().name());
+        assertEquals("내가 첨부한 교환글을 삭제했어요", attachedContent.text());
+
+        List<NotificationRequested> notifications = notificationEvents();
+        assertEquals(2, notifications.size());
+        assertNotification(notifications.get(0), NotificationType.POST_DELETED, 201L, authorId, targetRoomId,
+                null, List.of(201L));
+        assertNotification(notifications.get(1), NotificationType.ATTACHED_ITEM_DELETED, 202L, authorId,
+                attachedRoomId, null, List.of());
+    }
+
+    @Test
+    @DisplayName("동일 첨부 삭제 이벤트 재처리는 메시지를 중복 저장하지 않고 같은 알림 키를 재사용한다")
+    void deleteTargetPost_attachedDeletion_isIdempotentPerEvent() {
+        Long postId = 61L;
+        Long authorId = 101L;
+        Long attachedExchangeId = 43L;
+        Long attachedRoomId = 53L;
+        roomRepository.exchangeRoomIds.put(attachedExchangeId, attachedRoomId);
+        roomRepository.roomsById.put(attachedRoomId,
+                room(attachedRoomId, attachedExchangeId, 99L,
+                        participant(authorId, ChatParticipantRole.REQUESTER, true, null),
+                        participant(202L, ChatParticipantRole.OWNER, true, null)));
+        exchangePort.offeredPostExchangeIds = List.of(attachedExchangeId);
+        PostDeleted event = new PostDeleted(postId, authorId, OCCURRED_AT);
+
+        service.deleteTargetPost(event);
+        service.deleteTargetPost(event);
+
+        assertEquals(1, messageRepository.systemCodes(attachedRoomId).size());
+        List<NotificationRequested> notifications = notificationEvents();
+        assertEquals(2, notifications.size());
+        assertEquals("post:61:deleted:2026-12-01T01:00:00Z:room:53",
+                notifications.getFirst().notificationKey());
+        assertEquals(notifications.getFirst().notificationKey(), notifications.getLast().notificationKey());
+        assertEquals(NotificationType.ATTACHED_ITEM_DELETED, notifications.getFirst().type());
+        assertEquals(NotificationType.ATTACHED_ITEM_DELETED, notifications.getLast().type());
+    }
+
+    @Test
     @Tag("AC:234-post-change-notification:AC-5")
     @DisplayName("같은 수정 이벤트 재처리는 같은 키를 쓰고 서로 다른 수정 시각은 별도 메시지와 알림을 만든다")
     void updateTargetPost_isIdempotentPerEventAndDistinctAcrossUpdates() {
