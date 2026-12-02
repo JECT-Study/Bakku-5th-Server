@@ -59,6 +59,7 @@ public class ChatTimelineMessageService {
     private static final String TARGET_POST_UPDATED_TEXT = "요청한 교환글이 수정됐어요";
     private static final String TARGET_POST_DELETED_TEXT = "요청한 교환글이 삭제됐어요";
     private static final String ATTACHED_POST_UPDATED_TEXT = "내가 첨부한 교환글이 수정됐어요";
+    private static final String ATTACHED_POST_DELETED_TEXT = "내가 첨부한 교환글을 삭제했어요";
 
     private final ChatRoomRepository chatRoomRepository;
     private final ChatMessageRepository chatMessageRepository;
@@ -241,9 +242,10 @@ public class ChatTimelineMessageService {
 
     /**
      * 대상 교환글 삭제. target 방에는 TARGET_POST_DELETED(링크 없음)를, 첨부로만 쓰인 방에는
-     * ATTACHED_POST_UPDATED(링크 없음)를 생성한다. 시스템 메시지 key에 deletedAt을 포함해 동일 이벤트
-     * 재처리만 중복 방지한다 (#234, AC-5). 방별로 작성자를 제외한 남아 있는 참여자에게 POST_DELETED를
-     * 발행한다 (#234, AC-2)
+     * ATTACHED_POST_DELETED(링크 없음)를 생성해 서로 다른 타임라인 의미로 구분한다 (#247, AC-1, AC-2). 시스템
+     * 메시지 key에 deletedAt을 포함해 동일 이벤트 재처리만 중복 방지한다 (#234, AC-5). 방별로 작성자를 제외한
+     * 남아 있는 참여자에게 target 방은 POST_DELETED를, 첨부 방은 ATTACHED_ITEM_DELETED를 발행한다 (#234,
+     * AC-2 / #247, AC-2)
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void deleteTargetPost(PostDeleted event) {
@@ -258,14 +260,14 @@ public class ChatTimelineMessageService {
                     + ":message-created";
             createSystemIfAbsent(roomId, SystemMessageCode.TARGET_POST_DELETED, TARGET_POST_DELETED_TEXT, null,
                     null, key);
-            notifyPostDeleted(lockedRooms.get(roomId), event);
+            notifyPostDeleted(lockedRooms.get(roomId), event, NotificationType.POST_DELETED);
         }
         for (Long roomId : attachedOnlyRoomIds) {
             String key = "post:" + event.postId() + ":deleted:" + event.deletedAt() + ":attached:room:" + roomId
                     + ":message-created";
-            createSystemIfAbsent(roomId, SystemMessageCode.ATTACHED_POST_UPDATED, ATTACHED_POST_UPDATED_TEXT, null,
+            createSystemIfAbsent(roomId, SystemMessageCode.ATTACHED_POST_DELETED, ATTACHED_POST_DELETED_TEXT, null,
                     null, key);
-            notifyPostDeleted(lockedRooms.get(roomId), event);
+            notifyPostDeleted(lockedRooms.get(roomId), event, NotificationType.ATTACHED_ITEM_DELETED);
         }
     }
 
@@ -280,13 +282,14 @@ public class ChatTimelineMessageService {
     }
 
     /**
-     * 삭제된 글 조회에 의존하지 않고 방의 남아 있는 상대에게 문구 파라미터 없이 POST_DELETED를 발행한다
-     * (#234, AC-2, AC-7)
+     * 삭제된 글 조회에 의존하지 않고 방의 남아 있는 상대에게 문구 파라미터 없이 알림을 발행한다. target 방은
+     * POST_DELETED, 첨부 전용 방은 ATTACHED_ITEM_DELETED로 알림 타입만 다르고 키 형식은 같다 (#234, AC-2,
+     * AC-7 / #247, AC-2)
      */
-    private void notifyPostDeleted(ChatRoom room, PostDeleted event) {
+    private void notifyPostDeleted(ChatRoom room, PostDeleted event, NotificationType type) {
         String notificationKey = "post:" + event.postId() + ":deleted:" + event.deletedAt() + ":room:"
                 + room.getId();
-        notifyRoomParticipants(room, NotificationType.POST_DELETED, event.authorId(), Map.of(), notificationKey);
+        notifyRoomParticipants(room, type, event.authorId(), Map.of(), notificationKey);
     }
 
     /**
