@@ -19,6 +19,7 @@ import com.ject.chat.domain.repository.ChatMessageRepository;
 import com.ject.chat.domain.repository.ChatRoomRepository;
 import com.ject.common.core.cqrs.command.CommandHandler;
 import com.ject.common.core.time.ServiceTime;
+import com.ject.common.event.chat.ChatRoomLeft;
 import com.ject.common.event.notification.NotificationRequested;
 import com.ject.common.event.notification.NotificationTargetType;
 import com.ject.common.event.notification.NotificationType;
@@ -60,6 +61,8 @@ public class LeaveChatRoomHandler implements CommandHandler<LeaveChatRoomCommand
         Long remainingMemberId = counterpart.hasLeft() ? null : counterpart.getMemberId();
         eventPublisher.publishEvent(
                 new ChatRoomParticipantLeft(command.chatRoomId(), command.memberId(), remainingMemberId));
+        // 나간 사람의 그 방 알림을 알림 목록에서 지운다. 나간 방은 다시 들어올 수 없다 (X-01-1, E-09-1)
+        eventPublisher.publishEvent(new ChatRoomLeft(command.chatRoomId(), command.memberId(), now));
         publishAutoCompletedIfNeeded(exchangeResult, counterpart, command);
 
         boolean appointmentCanceled = exchangeResult.action() == ChatLeaveExchangeAction.APPOINTMENT_CANCELED;
