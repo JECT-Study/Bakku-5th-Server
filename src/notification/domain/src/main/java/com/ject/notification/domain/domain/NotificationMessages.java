@@ -44,6 +44,9 @@ public final class NotificationMessages {
         OPERATION_SENTENCES.put(OperationNoticeKind.RESTRICTED, "이용약관 위반으로 서비스 이용이 제한됐어요");
         OPERATION_SENTENCES.put(OperationNoticeKind.BANNED, "이용약관 위반으로 계정 이용이 중지됐어요");
         OPERATION_SENTENCES.put(OperationNoticeKind.RESTRICTION_LIFTED, "서비스 이용 제한이 해제됐어요");
+        OPERATION_SENTENCES.put(OperationNoticeKind.NO_SHOW_RECORDED,
+                "노쇼로 기록됐어요. 이의가 있으면 문의하기로 알려주세요");
+        OPERATION_SENTENCES.put(OperationNoticeKind.NO_SHOW_CANCELED, "노쇼 기록이 취소됐어요");
         OPERATION_SENTENCES.put(OperationNoticeKind.EXCHANGE_COMPLETION_REVERTED,
                 "교환 완료가 취소됐어요. 교환이 이루어지지 않은 것으로 확인됐어요");
     }

@@ -2,6 +2,7 @@ package com.ject.user.api.controller;
 
 import com.ject.user.api.exception.UserExceptionHandler;
 import com.ject.user.application.service.MemberOpsService;
+import com.ject.user.application.service.NoShowOpsService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,11 +26,13 @@ class OpsMemberControllerTest {
 
     private MockMvc mockMvc;
     private StubMemberOpsService memberOpsService;
+    private StubNoShowOpsService noShowOpsService;
 
     @BeforeEach
     void setUp() {
         memberOpsService = new StubMemberOpsService();
-        mockMvc = MockMvcBuilders.standaloneSetup(new OpsMemberController(memberOpsService))
+        noShowOpsService = new StubNoShowOpsService();
+        mockMvc = MockMvcBuilders.standaloneSetup(new OpsMemberController(memberOpsService, noShowOpsService))
                 .setControllerAdvice(new UserExceptionHandler())
                 .defaultResponseCharacterEncoding(StandardCharsets.UTF_8)
                 .build();
@@ -74,6 +77,38 @@ class OpsMemberControllerTest {
         assertEquals(List.of("ban:7", "lift:7"), memberOpsService.calls);
     }
 
+    @Test
+    @DisplayName("노쇼 인정은 약속 id와 메모를 넘긴다")
+    void confirmNoShow() throws Exception {
+        mockMvc.perform(post("/api/ops/members/7/no-show")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"appointmentId\": 412, \"memo\": \"채팅 기록 확인\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        assertEquals(List.of("confirm:7:412:채팅 기록 확인"), noShowOpsService.calls);
+    }
+
+    @Test
+    @DisplayName("노쇼 인정에 약속 id가 없으면 COMMON_001")
+    void confirmNoShowWithoutAppointmentId() throws Exception {
+        mockMvc.perform(post("/api/ops/members/7/no-show")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+
+        assertTrue(noShowOpsService.calls.isEmpty());
+    }
+
+    @Test
+    @DisplayName("노쇼 인정 취소는 회원 id와 기록 id를 넘긴다")
+    void cancelNoShow() throws Exception {
+        mockMvc.perform(delete("/api/ops/members/7/no-show/31")).andExpect(status().isOk());
+
+        assertEquals(List.of("cancel:7:31"), noShowOpsService.calls);
+    }
+
     private static class StubMemberOpsService extends MemberOpsService {
 
         private final List<String> calls = new ArrayList<>();
@@ -95,6 +130,25 @@ class OpsMemberControllerTest {
         @Override
         public void liftRestriction(Long memberId) {
             calls.add("lift:" + memberId);
+        }
+    }
+
+    private static class StubNoShowOpsService extends NoShowOpsService {
+
+        private final List<String> calls = new ArrayList<>();
+
+        StubNoShowOpsService() {
+            super(null, null, null, null, null);
+        }
+
+        @Override
+        public void confirm(Long memberId, Long appointmentId, String memo) {
+            calls.add("confirm:" + memberId + ":" + appointmentId + ":" + memo);
+        }
+
+        @Override
+        public void cancel(Long memberId, Long noShowId) {
+            calls.add("cancel:" + memberId + ":" + noShowId);
         }
     }
 }
