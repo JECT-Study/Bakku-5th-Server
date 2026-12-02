@@ -140,7 +140,10 @@ public class AppointmentNotificationEventListener {
                 return;
             }
             Long cancelerId = cancelerOf(appointment, event.source());
-            if (cancelerId == null) {
+            if (event.source() == AppointmentCancellationSource.POST_CLEANUP) {
+                // 게시글 정리 자체가 원인이므로 상대 알림은 POST_DELETED로 단일화하고, 별도 APPOINTMENT_CANCELED는
+                // 만들지 않는다 (#245 확정 결정 2)
+            } else if (cancelerId == null) {
                 log.error("취소자를 확인할 수 없어 취소 알림을 건너뜀. appointmentId={}, source={}",
                         event.appointmentId(), event.source());
             } else {

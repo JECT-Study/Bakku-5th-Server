@@ -137,6 +137,19 @@ class FakeAppointmentRepository implements AppointmentRepository {
                 .toList();
     }
 
+    @Override
+    public List<Long> findIdsByPostIdAndStatuses(Long postId, Collection<AppointmentStatus> statuses) {
+        return store.values().stream()
+                .filter(appointment -> statuses.contains(appointment.getStatus()))
+                .filter(appointment -> exchangeRepository.findById(appointment.getExchangeId())
+                        .map(exchange -> postIdsInvolvedIn(exchange, appointment).contains(postId))
+                        .orElse(false))
+                .map(Appointment::getId)
+                .distinct()
+                .sorted()
+                .toList();
+    }
+
     /** 교환의 글 + 약속이 고른 아이템의 원본 글. 교환 상태는 보지 않는다. */
     private static List<Long> postIdsInvolvedIn(Exchange exchange, Appointment appointment) {
         List<Long> postIds = new ArrayList<>();

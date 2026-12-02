@@ -137,6 +137,11 @@ class FakeAppointmentRepository implements AppointmentRepository {
                 .toList();
     }
 
+    @Override
+    public List<Long> findIdsByPostIdAndStatuses(Long postId, Collection<AppointmentStatus> statuses) {
+        throw new UnsupportedOperationException("API 테스트는 게시글 정리 약속 ID를 조회하지 않는다");
+    }
+
     /** 교환의 글 + 약속이 고른 아이템의 원본 글. 교환 상태는 보지 않는다. */
     private static List<Long> postIdsInvolvedIn(Exchange exchange, Appointment appointment) {
         List<Long> postIds = new ArrayList<>();

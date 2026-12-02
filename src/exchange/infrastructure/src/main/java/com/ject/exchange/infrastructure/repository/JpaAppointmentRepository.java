@@ -168,6 +168,20 @@ public class JpaAppointmentRepository implements AppointmentRepository {
                 .collect(Collectors.toMap(AppointmentEntity::getId, AppointmentEntity::getExchangeId));
     }
 
+    @Override
+    public List<Long> findIdsByPostIdAndStatuses(Long postId, Collection<AppointmentStatus> statuses) {
+        // 빈 상태 목록은 JPA의 빈 IN 처리 차이를 피하기 위해 쿼리 없이 바로 빈 목록을 반환한다
+        if (statuses.isEmpty()) {
+            return List.of();
+        }
+        return Stream.concat(
+                        appointmentEntityRepository.findIdsByExchangePostIdAndStatuses(postId, statuses).stream(),
+                        appointmentEntityRepository.findIdsByChosenSourcePostIdAndStatuses(postId, statuses).stream())
+                .distinct()
+                .sorted()
+                .toList();
+    }
+
     private Appointment toDomain(AppointmentEntity entity) {
         return AppointmentMapper.toDomain(entity,
                 appointmentItemEntityRepository.findByAppointmentIdOrderBySortOrder(entity.getId()),

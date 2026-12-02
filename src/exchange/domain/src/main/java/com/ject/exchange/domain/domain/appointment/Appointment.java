@@ -266,6 +266,21 @@ public class Appointment {
     }
 
     /**
+     * 게시글 정리(운영자 삭제 등)로 인한 시스템 취소. 참여자 동의나 식별 없이 진행 중(PROPOSED·CONFIRMED) 약속만
+     * 허용하고, 이미 끝난 상태의 직접 호출은 명시적으로 거부한다. 취소 회원과 임박 취소는 기록하지 않는다
+     * (#245 확정 결정 1·3)
+     * @param canceledAt 취소 확정 시각. resolvedAt으로 기록한다
+     */
+    public Appointment cancelForPostCleanup(Instant canceledAt) {
+        if (status != AppointmentStatus.PROPOSED && status != AppointmentStatus.CONFIRMED) {
+            throw new ExchangeException(ExchangeErrorCode.INVALID_APPOINTMENT_STATUS);
+        }
+        return new Appointment(id, exchangeId, proposerUserId, receiverUserId, AppointmentStatus.CANCELED,
+                time, place, itemIds, expiresAt, proposerReminderOffsetMinutes, receiverReminderOffsetMinutes,
+                confirmedAt, canceledAt, confirmationReplies, createdAt, updatedAt, null, false);
+    }
+
+    /**
      * 임박 취소인지. 지금 바로 약속은 확정 순간부터, 시간을 정한 약속은 약속 시각 1시간 전부터 임박이다 (P-07-01)
      */
     private boolean isImminentAt(Instant now) {
