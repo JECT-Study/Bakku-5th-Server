@@ -218,6 +218,7 @@ class ChatRoomLeaveCommandServiceTest {
         @Override public List<Appointment> findPendingProposalsInvolving(Collection<Long> postIds, Long excludedExchangeId) { return List.of(); }
         @Override public int countConfirmedByMemberId(Long memberId) { return 0; }
         @Override public List<Long> findIdsByMemberIdAndStatuses(Long memberId, Collection<AppointmentStatus> statuses) { return List.of(); }
+        @Override public List<Long> findIdsByPostIdAndStatuses(Long postId, Collection<AppointmentStatus> statuses) { return List.of(); }
         @Override public Map<Long, Long> findExchangeIdsByAppointmentIdIn(Collection<Long> appointmentIds) {
             return appointments.values().stream()
                     .filter(appointment -> appointmentIds.contains(appointment.getId()))

@@ -130,4 +130,27 @@ public interface AppointmentEntityRepository extends JpaRepository<AppointmentEn
             """)
     Optional<Long> findIdByExchangeIdAndStatus(@Param("exchangeId") Long exchangeId,
                                                @Param("status") AppointmentStatus status);
+
+    // 게시글 정리 취소(#245): 대상 글 쪽 후보 약속 ID만 스칼라로 읽는다
+    @Query("""
+            select distinct a.id
+            from AppointmentEntity a, ExchangeEntity e
+            where a.exchangeId = e.id
+              and e.postId = :postId
+              and a.status in :statuses
+            """)
+    List<Long> findIdsByExchangePostIdAndStatuses(@Param("postId") Long postId,
+                                                   @Param("statuses") Collection<AppointmentStatus> statuses);
+
+    // 게시글 정리 취소(#245): 고른 첨부 글 쪽 후보 약속 ID만 스칼라로 읽는다
+    @Query("""
+            select distinct a.id
+            from AppointmentEntity a, AppointmentItemEntity ai, OfferedItemEntity o
+            where ai.appointment.id = a.id
+              and ai.offeredItemId = o.id
+              and o.sourcePostId = :postId
+              and a.status in :statuses
+            """)
+    List<Long> findIdsByChosenSourcePostIdAndStatuses(@Param("postId") Long postId,
+                                                       @Param("statuses") Collection<AppointmentStatus> statuses);
 }

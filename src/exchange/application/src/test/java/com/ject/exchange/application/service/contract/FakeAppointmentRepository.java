@@ -86,6 +86,11 @@ class FakeAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
+    public List<Long> findIdsByPostIdAndStatuses(Long postId, Collection<AppointmentStatus> statuses) {
+        throw new UnsupportedOperationException("조회 계약은 게시글 정리 약속 ID를 조회하지 않는다");
+    }
+
+    @Override
     public Map<Long, Long> findExchangeIdsByAppointmentIdIn(Collection<Long> appointmentIds) {
         return appointments.stream()
                 .filter(appointment -> appointmentIds.contains(appointment.getId()))

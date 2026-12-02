@@ -68,4 +68,10 @@ public interface AppointmentRepository {
      * 주어진 약속 ID별 교환 ID. 존재하지 않는 약속 ID는 결과에서 빠진다 (chat 타임라인 역조회, #204)
      */
     Map<Long, Long> findExchangeIdsByAppointmentIdIn(Collection<Long> appointmentIds);
+
+    /**
+     * 게시글 ID가 대상 글 또는 약속이 고른 첨부 글인 약속 중 주어진 상태에 속하는 약속 ID를 오름차순으로 반환한다
+     * (중복 없음). 글 잠금 전에 쓰므로 엔티티를 미리 영속성 컨텍스트에 올리지 않는다 (게시글 정리 취소, #245)
+     */
+    List<Long> findIdsByPostIdAndStatuses(Long postId, Collection<AppointmentStatus> statuses);
 }
