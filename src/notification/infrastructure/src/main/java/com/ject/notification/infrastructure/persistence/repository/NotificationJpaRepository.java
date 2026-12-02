@@ -1,5 +1,6 @@
 package com.ject.notification.infrastructure.persistence.repository;
 
+import com.ject.common.event.notification.NotificationTargetType;
 import com.ject.notification.infrastructure.persistence.entity.NotificationJpaEntity;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -80,4 +81,16 @@ public interface NotificationJpaRepository extends JpaRepository<NotificationJpa
             + "(SELECT id FROM notification_history WHERE created_at < :createdBefore ORDER BY id LIMIT :limit)",
             nativeQuery = true)
     int deleteOlderThan(@Param("createdBefore") Instant createdBefore, @Param("limit") int limit);
+
+    /**
+     * 받은 사람의 알림 중 이동 대상이 같은 알림을 지운다. (receiver_id, id) 인덱스로 한 사람의 알림만 훑는다.
+     * 한 사람이 보관 기간 안에 받는 알림 수가 많지 않아 나눠 지우지 않는다 (X-01-1).
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            DELETE FROM NotificationJpaEntity n
+            WHERE n.receiverId = :receiverId AND n.targetType = :targetType AND n.targetId = :targetId
+            """)
+    int deleteByTarget(@Param("receiverId") Long receiverId,
+                       @Param("targetType") NotificationTargetType targetType, @Param("targetId") Long targetId);
 }

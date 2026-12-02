@@ -77,6 +77,53 @@ class NotificationCleanupServiceTest {
         assertEquals(1, notificationRepository.findAll().size());
     }
 
+    @Test
+    @DisplayName("나간 채팅방 알림만 지우고 지운 수를 돌려준다")
+    void deleteChatRoomNotifications() {
+        // given
+        addChatRoomNotification(1L, MEMBER_ID, 5L);
+        addChatRoomNotification(2L, MEMBER_ID, 5L);
+        addChatRoomNotification(3L, MEMBER_ID, 6L);
+
+        // when
+        long deleted = cleanupService.deleteChatRoomNotifications(MEMBER_ID, 5L);
+
+        // then
+        assertEquals(2, deleted);
+        assertEquals(List.of(3L), notificationRepository.findAll().stream().map(Notification::getId).toList());
+    }
+
+    @Test
+    @DisplayName("같은 방에 남은 사람의 알림은 지우지 않는다")
+    void deleteChatRoomNotifications_keepsCounterpart() {
+        // given
+        addChatRoomNotification(1L, MEMBER_ID, 5L);
+        addChatRoomNotification(2L, 202L, 5L);
+
+        // when
+        long deleted = cleanupService.deleteChatRoomNotifications(MEMBER_ID, 5L);
+
+        // then
+        assertEquals(1, deleted);
+        assertEquals(List.of(2L), notificationRepository.findAll().stream().map(Notification::getId).toList());
+    }
+
+    @Test
+    @DisplayName("지울 알림이 없으면 0을 돌려준다")
+    void deleteChatRoomNotifications_nothingToDelete() {
+        // given
+        addChatRoomNotification(1L, MEMBER_ID, 5L);
+
+        // when & then
+        assertEquals(0, cleanupService.deleteChatRoomNotifications(MEMBER_ID, 6L));
+        assertEquals(1, notificationRepository.findAll().size());
+    }
+
+    private void addChatRoomNotification(Long id, Long receiverId, Long chatRoomId) {
+        notificationRepository.add(Notification.restore(id, receiverId, NotificationType.CHAT_MESSAGE,
+                "하치와레러버", "메시지가 왔어요", NotificationTargetType.CHAT_ROOM, chatRoomId, null, NOW));
+    }
+
     private void add(Long id, Instant createdAt) {
         notificationRepository.add(Notification.restore(id, MEMBER_ID, NotificationType.EXCHANGE_REQUESTED,
                 "하치와레러버", "[포켓몬 카드] 교환 요청이 왔어요", NotificationTargetType.CHAT_ROOM, 5L, null, createdAt));
