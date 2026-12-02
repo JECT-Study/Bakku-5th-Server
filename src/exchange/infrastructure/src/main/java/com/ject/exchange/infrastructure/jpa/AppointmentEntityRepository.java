@@ -3,11 +3,13 @@ package com.ject.exchange.infrastructure.jpa;
 import com.ject.exchange.domain.domain.appointment.AppointmentStatus;
 import com.ject.exchange.infrastructure.entity.AppointmentEntity;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -153,4 +155,19 @@ public interface AppointmentEntityRepository extends JpaRepository<AppointmentEn
             """)
     List<Long> findIdsByChosenSourcePostIdAndStatuses(@Param("postId") Long postId,
                                                        @Param("statuses") Collection<AppointmentStatus> statuses);
+
+    // 자동 완료 후보(#249): CONFIRMED만 대상으로, SCHEDULED는 scheduledAt, NOW는 confirmedAt이 기준 시각(deadline,
+    // 즉 now - 자동 완료 총 지연) 이전이면 후보다. 엔티티를 올리지 않는 스칼라 조회로 잠금 전에 쓴다
+    @Query("""
+            select a.id
+            from AppointmentEntity a
+            where a.status = :status
+              and ((a.timeType = com.ject.exchange.domain.domain.appointment.AppointmentTimeType.SCHEDULED
+                    and a.scheduledAt <= :deadline)
+                or (a.timeType = com.ject.exchange.domain.domain.appointment.AppointmentTimeType.NOW
+                    and a.confirmedAt <= :deadline))
+            order by a.id
+            """)
+    List<Long> findAutoCompletionCandidateIds(@Param("status") AppointmentStatus status,
+                                              @Param("deadline") Instant deadline, Pageable pageable);
 }
