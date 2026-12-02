@@ -1,3 +1,9 @@
 dependencies {
     implementation project(':chat-domain')
+    // 상대 방 알림이 켜졌을 때 CHAT_MESSAGE 알림 이벤트를 발행한다
+    implementation project(':common-event')
+
+    implementation 'org.springframework:spring-context'
+    implementation 'org.springframework:spring-tx'
+    implementation 'org.slf4j:slf4j-api'
 }

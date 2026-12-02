@@ -7,4 +7,8 @@ public class ChatException extends DomainException {
     public ChatException(ChatErrorCode errorCode) {
         super(errorCode);
     }
+
+    public ChatException(ChatErrorCode errorCode, String message) {
+        super(errorCode, message);
+    }
 }
