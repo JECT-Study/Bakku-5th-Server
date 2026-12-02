@@ -59,10 +59,10 @@ public class ProposeAppointmentHandler implements CommandHandler<ProposeAppointm
         validatePostOpenForAppointment(exchange.getPostId());
         AppointmentItemIds itemIds = selectItems(exchange, command.offeredItemIds());
 
-        // Todo: 상대 알림
         Appointment appointment = Appointment.propose(exchange.getId(), command.proposerId(), receiverId,
                 time, command.place(), itemIds, now);
         Appointment saved = appointmentRepository.save(appointment);
+        // 받는 사람에게 APPOINTMENT_PROPOSED 알림은 이 이벤트를 받는 AppointmentNotificationEventListener가 보낸다 (#222)
         eventPublisher.publishEvent(new AppointmentProposed(saved.getId(), exchange.getId(), now));
         return saved.getId();
     }

@@ -56,8 +56,8 @@ public class CancelAppointmentHandler implements CommandHandler<CancelAppointmen
         Appointment canceled = appointment.cancel(command.cancelerId(), now);
         // post 요청이 실패하면 취소도 남지 않아야 하므로 저장보다 먼저 요청한다 (F-1과 같음)
         postPort.release(postIds);
-        // Todo: 상대 알림, 예약 알림 · 교환 확인 취소
         Appointment saved = appointmentRepository.save(canceled);
+        // 상대 알림 · 재개 알림 · 예약 취소는 이 이벤트를 받는 AppointmentNotificationEventListener가 처리한다 (#222)
         eventPublisher.publishEvent(new AppointmentCanceled(saved.getId(), exchange.getId(), postIds,
                 AppointmentCancellationSource.DIRECT, now));
         return saved.getId();

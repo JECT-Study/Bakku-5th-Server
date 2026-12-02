@@ -49,6 +49,14 @@ public class ScheduledNotificationJpaEntity extends BaseEntity {
     @Column(name = "fire_at", nullable = false)
     private Instant fireAt;
 
+    /** 발송 시 즉시 알림으로 보존할 멱등 키, 없으면 null (#222) */
+    @Column(name = "notification_key", length = 100)
+    private String notificationKey;
+
+    /** 이 받는 사람에게 발송 시 푸시까지 보낼지. 분리 이전 기존 행은 기본값 true (#222) */
+    @Column(name = "push_allowed", nullable = false)
+    private boolean pushAllowed;
+
     protected ScheduledNotificationJpaEntity() {
     }
 
@@ -86,5 +94,15 @@ public class ScheduledNotificationJpaEntity extends BaseEntity {
 
     public Instant getFireAt() {
         return fireAt;
+    }
+
+    /** 멱등 키가 없는 예약이면 null (#222) */
+    public String getNotificationKey() {
+        return notificationKey;
+    }
+
+    /** 이 받는 사람에게 발송 시 푸시까지 보낼지 (#222) */
+    public boolean isPushAllowed() {
+        return pushAllowed;
     }
 }

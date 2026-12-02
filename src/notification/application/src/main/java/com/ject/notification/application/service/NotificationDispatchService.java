@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 다른 파트의 알림 요청을 받는 사람별 알림으로 만들어 저장하고 푸시를 보낸다. 문장 · 저장 여부는 알림 쪽이 정한다 (결정 B2).
@@ -60,6 +61,10 @@ public class NotificationDispatchService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void dispatch(NotificationRequested request) {
+        if (request.receiverIds().isEmpty()) {
+            // 예약 취소만을 표현하는 요청 (NotificationRequested.cancelSchedule). 알림 없이 조용히 끝난다 (#222)
+            return;
+        }
         if (!NotificationMessages.isSupported(request.type())) {
             log.warn("아직 보내지 않는 알림 종류라 건너뜀. type={}", request.type());
             return;
@@ -75,16 +80,22 @@ public class NotificationDispatchService {
         NotificationTargetType targetType = request.target() == null ? null : request.target().type();
         Long targetId = request.target() == null ? null : request.target().id();
 
+        List<Long> pushTargetIds = pushEligibleAmong(receiverIds, request.pushReceiverIds());
         if (NotificationMessages.savesToList(request.type())) {
-            notificationRepository.saveAll(receiverIds.stream()
-                    .map(receiverId -> Notification.create(receiverId, request.type(), content, targetType, targetId))
-                    .toList());
+            List<Notification> candidates = receiverIds.stream()
+                    .map(receiverId -> Notification.create(receiverId, request.type(), content, targetType, targetId,
+                            request.notificationKey()))
+                    .toList();
+            List<Notification> newlySaved = notificationRepository.saveNewByNotificationKey(candidates);
+            Set<Long> newlySavedReceiverIds = newlySaved.stream().map(Notification::getReceiverId)
+                    .collect(Collectors.toSet());
+            pushTargetIds = pushTargetIds.stream().filter(newlySavedReceiverIds::contains).toList();
         }
-        List<Long> pushReceiverIds = pushAllowedReceivers(request.type(), receiverIds);
-        if (pushReceiverIds.isEmpty()) {
+        pushTargetIds = pushAllowedReceivers(request.type(), pushTargetIds);
+        if (pushTargetIds.isEmpty()) {
             return;
         }
-        push(pushReceiverIds, new PushMessage(request.type(), content.title(), content.body(), targetType, targetId));
+        push(pushTargetIds, new PushMessage(request.type(), content.title(), content.body(), targetType, targetId));
     }
 
     /**
@@ -120,6 +131,15 @@ public class NotificationDispatchService {
         log.warn("운영 안내 종류(params.{})가 없거나 알 수 없어 건너뜀. kind={}, receiverIds={}",
                 NotificationRequested.OPERATION_NOTICE_KIND, name, request.receiverIds());
         return null;
+    }
+
+    /**
+     * 받을 사람 중 이벤트가 전달한 푸시 허용 수신자만 남긴다. 방 알림이 꺼진 수신자는 앱 내 목록에는 남지만
+     * 푸시 대상에서는 빠진다 (#222)
+     */
+    private static List<Long> pushEligibleAmong(List<Long> receiverIds, List<Long> pushReceiverIds) {
+        Set<Long> pushEligible = Set.copyOf(pushReceiverIds);
+        return receiverIds.stream().filter(pushEligible::contains).toList();
     }
 
     /**

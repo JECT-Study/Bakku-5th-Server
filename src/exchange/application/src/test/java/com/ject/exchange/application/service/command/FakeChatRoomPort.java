@@ -1,6 +1,7 @@
 package com.ject.exchange.application.service.command;
 
 import com.ject.exchange.application.dto.dto.ChatRoomInfo;
+import com.ject.exchange.application.dto.dto.ChatRoomNotificationSetting;
 import com.ject.exchange.application.port.ChatRoomPort;
 
 import java.util.HashMap;
@@ -12,6 +13,7 @@ class FakeChatRoomPort implements ChatRoomPort {
     private static final long FIRST_CHAT_ROOM_ID = 7_000L;
 
     private final Map<Long, Long> chatRoomIdByExchangeId = new HashMap<>();
+    private final Map<Long, ChatRoomNotificationSetting> notificationSettingByExchangeId = new HashMap<>();
     private ChatRoomInfo link = new ChatRoomInfo(null, null, ChatRoomInfo.Status.ABSENT);
     private int createCount;
     private long nextChatRoomId = FIRST_CHAT_ROOM_ID;
@@ -38,9 +40,18 @@ class FakeChatRoomPort implements ChatRoomPort {
         return Optional.ofNullable(chatRoomIdByExchangeId.get(exchangeId));
     }
 
+    @Override
+    public Optional<ChatRoomNotificationSetting> findNotificationSettingByExchangeId(Long exchangeId) {
+        return Optional.ofNullable(notificationSettingByExchangeId.get(exchangeId));
+    }
+
     void active(Long exchangeId, Long chatRoomId) {
         link = new ChatRoomInfo(exchangeId, chatRoomId, ChatRoomInfo.Status.ACTIVE);
         chatRoomIdByExchangeId.put(exchangeId, chatRoomId);
+    }
+
+    void notificationSetting(Long exchangeId, ChatRoomNotificationSetting setting) {
+        notificationSettingByExchangeId.put(exchangeId, setting);
     }
 
     void left(Long exchangeId) {

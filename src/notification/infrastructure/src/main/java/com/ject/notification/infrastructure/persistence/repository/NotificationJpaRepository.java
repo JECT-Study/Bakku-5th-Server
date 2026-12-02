@@ -45,6 +45,25 @@ public interface NotificationJpaRepository extends JpaRepository<NotificationJpa
 
     boolean existsByIdAndReceiverIdAndCreatedAtGreaterThanEqual(Long id, Long receiverId, Instant createdFrom);
 
+    /**
+     * 같은 멱등 키 · 받는 사람이 이미 있으면 아무 것도 하지 않는다. notification_key가 null이면 unique 제약에
+     * 걸리지 않아 항상 저장된다. 경쟁하는 다른 트랜잭션이 먼저 저장해도 예외 없이 DB가 걸러 준다 (#222)
+     *
+     * @return 이번에 새로 저장됐으면 1, 이미 있어 건너뛰었으면 0
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(nativeQuery = true, value = """
+            INSERT INTO notification_history (receiver_id, type, title, body, target_type, target_id,
+                                               notification_key, created_at, updated_at)
+            VALUES (:receiverId, :type, :title, :body, CAST(:targetType AS VARCHAR), CAST(:targetId AS BIGINT),
+                    CAST(:notificationKey AS VARCHAR), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            ON CONFLICT (notification_key, receiver_id) DO NOTHING
+            """)
+    int insertIfAbsent(@Param("receiverId") Long receiverId, @Param("type") String type,
+                       @Param("title") String title, @Param("body") String body,
+                       @Param("targetType") String targetType, @Param("targetId") Long targetId,
+                       @Param("notificationKey") String notificationKey);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             UPDATE NotificationJpaEntity n SET n.readAt = :readAt, n.updatedAt = :readAt

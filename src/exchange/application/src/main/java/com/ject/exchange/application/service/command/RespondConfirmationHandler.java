@@ -59,7 +59,9 @@ public class RespondConfirmationHandler implements CommandHandler<RespondConfirm
         Appointment answered = appointment.answerConfirmation(command.memberId(), command.answer(),
                 command.notMetReason(), command.notMetDetail(), now);
         applyDecidedResult(appointment.getStatus(), answered, exchange, postIds, now);
-        // Todo: 상대 알림("약속이 취소됐어요"), 리마인드 · 자동 완료 예약 취소
+        // 남은 사전 알림 · 교환 확인 예약 취소와(완료·못 만남 모두) 먼저 답한 쪽 못 만남의 상대 취소 알림은
+        // applyDecidedResult가 발행하는 ExchangeCompleted · AppointmentCanceled를 받는
+        // AppointmentNotificationEventListener가 처리한다 (X-공통.md 46행)
         return appointmentRepository.save(answered).getId();
     }
 

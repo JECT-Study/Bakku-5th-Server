@@ -3,12 +3,20 @@ package com.ject.exchange.infrastructure.adapter;
 import com.ject.chat.application.command.ChatRoomCommand;
 import com.ject.chat.application.dto.ChatRoomLink;
 import com.ject.chat.application.dto.ChatRoomLinkStatus;
+import com.ject.chat.application.dto.ChatRoomNotificationInfo;
 import com.ject.chat.application.query.ExchangeChatRoomQuery;
+import com.ject.common.event.notification.NotificationRequested;
+import com.ject.common.event.notification.NotificationTargetType;
+import com.ject.common.event.notification.NotificationType;
 import com.ject.exchange.application.dto.dto.ChatRoomInfo;
+import com.ject.exchange.application.dto.dto.ChatRoomNotificationSetting;
 import com.ject.exchange.application.port.ChatRoomPort;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -19,8 +27,12 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class ChatRoomAdapter implements ChatRoomPort {
 
+    /** {@code NotificationMessages.PRODUCT_NAME}과 같은 값. notification 모듈에 의존하지 않으려고 문자열로 공유한다 */
+    private static final String PRODUCT_NAME_PARAM = "productName";
+
     private final ChatRoomCommand chatRoomCommand;
     private final ExchangeChatRoomQuery exchangeChatRoomQuery;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     public ChatRoomInfo lockAndFind(Long postId, Long requesterId) {
@@ -32,9 +44,37 @@ public class ChatRoomAdapter implements ChatRoomPort {
         return chatRoomCommand.create(exchangeId, postId, requesterId, ownerId);
     }
 
+    /**
+     * 새로 만든 방은 두 참여자 모두 방 알림이 기본 켜짐(ChatParticipant.create())이라 게시자를 바로 푸시
+     * 대상으로 넣는다. 발행은 호출한 교환 Command의 트랜잭션 안에서 이뤄진다 (AC-1, #222)
+     */
+    @Override
+    public Long createAndNotify(Long exchangeId, Long postId, Long requesterId, Long ownerId, String productName) {
+        Long chatRoomId = create(exchangeId, postId, requesterId, ownerId);
+        Map<String, String> params = productName == null ? Map.of() : Map.of(PRODUCT_NAME_PARAM, productName);
+        eventPublisher.publishEvent(new NotificationRequested(NotificationType.EXCHANGE_REQUESTED,
+                List.of(ownerId), requesterId,
+                new NotificationRequested.Target(NotificationTargetType.CHAT_ROOM, chatRoomId), params, null, null,
+                "exchange:" + exchangeId + ":requested", List.of(ownerId)));
+        return chatRoomId;
+    }
+
     @Override
     public Optional<Long> findChatRoomIdByExchangeId(Long exchangeId) {
         return exchangeChatRoomQuery.findChatRoomIdByExchangeId(exchangeId);
+    }
+
+    @Override
+    public Optional<ChatRoomNotificationSetting> findNotificationSettingByExchangeId(Long exchangeId) {
+        return exchangeChatRoomQuery.findNotificationInfoByExchangeId(exchangeId)
+                .map(ChatRoomAdapter::toNotificationSetting);
+    }
+
+    private static ChatRoomNotificationSetting toNotificationSetting(ChatRoomNotificationInfo info) {
+        return new ChatRoomNotificationSetting(info.chatRoomId(), info.participants().stream()
+                .map(participant -> new ChatRoomNotificationSetting.ParticipantNotificationSetting(
+                        participant.memberId(), participant.notificationEnabled()))
+                .toList());
     }
 
     private static ChatRoomInfo toChatRoomInfo(ChatRoomLink link) {

@@ -25,9 +25,11 @@ public class Notification {
     private final Long targetId;
     private final Instant readAt;
     private final Instant createdAt;
+    private final String notificationKey;
 
     private Notification(Long id, Long receiverId, NotificationType type, String title, String body,
-                         NotificationTargetType targetType, Long targetId, Instant readAt, Instant createdAt) {
+                         NotificationTargetType targetType, Long targetId, Instant readAt, Instant createdAt,
+                         String notificationKey) {
         this.id = id;
         this.receiverId = Objects.requireNonNull(receiverId);
         this.type = Objects.requireNonNull(type);
@@ -37,6 +39,7 @@ public class Notification {
         this.targetId = targetId;
         this.readAt = readAt;
         this.createdAt = createdAt;
+        this.notificationKey = notificationKey;
     }
 
     /**
@@ -45,14 +48,34 @@ public class Notification {
      */
     public static Notification create(Long receiverId, NotificationType type, NotificationContent content,
                                       NotificationTargetType targetType, Long targetId) {
+        return create(receiverId, type, content, targetType, targetId, null);
+    }
+
+    /**
+     * @param targetType      누르면 이동할 대상, 없으면 null
+     * @param targetId        대상 ID, 없으면 null
+     * @param notificationKey 같은 결과의 중복 저장을 막는 멱등 키, 없으면 null (#222)
+     */
+    public static Notification create(Long receiverId, NotificationType type, NotificationContent content,
+                                      NotificationTargetType targetType, Long targetId, String notificationKey) {
         return new Notification(null, receiverId, type, content.title(), content.body(), targetType, targetId,
-                null, null);
+                null, null, notificationKey);
     }
 
     public static Notification restore(Long id, Long receiverId, NotificationType type, String title, String body,
                                        NotificationTargetType targetType, Long targetId, Instant readAt,
                                        Instant createdAt) {
-        return new Notification(id, receiverId, type, title, body, targetType, targetId, readAt, createdAt);
+        return restore(id, receiverId, type, title, body, targetType, targetId, readAt, createdAt, null);
+    }
+
+    /**
+     * 영속 데이터에서 복원한다 (알림 멱등 키 포함, #222)
+     */
+    public static Notification restore(Long id, Long receiverId, NotificationType type, String title, String body,
+                                       NotificationTargetType targetType, Long targetId, Instant readAt,
+                                       Instant createdAt, String notificationKey) {
+        return new Notification(id, receiverId, type, title, body, targetType, targetId, readAt, createdAt,
+                notificationKey);
     }
 
     public boolean isRead() {
@@ -105,5 +128,10 @@ public class Notification {
     /** 저장 전이면 null */
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    /** 멱등 키가 없는 요청이면 null (#222) */
+    public String getNotificationKey() {
+        return notificationKey;
     }
 }

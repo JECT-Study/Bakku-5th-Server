@@ -10,6 +10,8 @@ dependencies {
     implementation project(':image-application')
     // 채팅방을 chat 계약(ChatRoomCommand · ExchangeChatRoomQuery)으로 찾거나 생성한다
     implementation project(':chat-application')
+    // 교환 요청 생성 성공 시 EXCHANGE_REQUESTED 알림을 발행한다 (#222)
+    implementation project(':common-event')
 
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 }

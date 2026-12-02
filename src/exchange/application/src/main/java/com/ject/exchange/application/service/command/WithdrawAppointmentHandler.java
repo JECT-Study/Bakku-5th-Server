@@ -48,7 +48,8 @@ public class WithdrawAppointmentHandler implements CommandHandler<WithdrawAppoin
 
         Instant now = serviceTime.now();
         Appointment withdrawn = appointment.withdraw(command.withdrawerId(), now);
-        // Todo: 받는 사람 알림은 보내지 않는다 (P-07-04)
+        // 철회는 받는 사람에게 알림을 보내지 않는다 (AC-3, P-07-04). AppointmentNotificationEventListener도
+        // WITHDRAWN 결과는 건너뛴다
         Appointment saved = appointmentRepository.save(withdrawn);
         eventPublisher.publishEvent(new AppointmentProposalResolved(saved.getId(), exchange.getId(),
                 AppointmentProposalResolution.WITHDRAWN, now));

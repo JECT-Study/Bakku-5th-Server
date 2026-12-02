@@ -26,6 +26,24 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
                 .toList());
     }
 
+    /**
+     * 받는 사람별로 (notification_key, receiver_id) 충돌 없는 건만 저장한다. 멱등 키가 없으면 항상 새로 저장된다 (#222)
+     */
+    @Override
+    public List<Notification> saveNewByNotificationKey(List<Notification> notifications) {
+        return notifications.stream()
+                .filter(this::insertIfAbsent)
+                .toList();
+    }
+
+    private boolean insertIfAbsent(Notification notification) {
+        int inserted = notificationJpaRepository.insertIfAbsent(notification.getReceiverId(),
+                notification.getType().name(), notification.getTitle(), notification.getBody(),
+                notification.getTargetType() == null ? null : notification.getTargetType().name(),
+                notification.getTargetId(), notification.getNotificationKey());
+        return inserted > 0;
+    }
+
     @Override
     public List<Notification> findPage(Long receiverId, Instant createdFrom, Long cursorId, int limit) {
         Long before = cursorId == null ? Long.MAX_VALUE : cursorId;
@@ -63,12 +81,12 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
     private static NotificationJpaEntity toEntity(Notification notification) {
         return new NotificationJpaEntity(notification.getReceiverId(), notification.getType(),
                 notification.getTitle(), notification.getBody(), notification.getTargetType(),
-                notification.getTargetId());
+                notification.getTargetId(), notification.getNotificationKey());
     }
 
     private static Notification toDomain(NotificationJpaEntity entity) {
         return Notification.restore(entity.getId(), entity.getReceiverId(), entity.getType(), entity.getTitle(),
                 entity.getBody(), entity.getTargetType(), entity.getTargetId(), entity.getReadAt(),
-                entity.getCreatedAt());
+                entity.getCreatedAt(), entity.getNotificationKey());
     }
 }
