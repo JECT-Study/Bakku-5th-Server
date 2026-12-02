@@ -62,7 +62,8 @@ class PostCleanupAppointmentNotificationTest {
         List<NotificationRequested> requests = published.stream()
                 .map(NotificationRequested.class::cast)
                 .toList();
-        assertEquals(List.of(NotificationType.APPOINTMENT_REMINDER, NotificationType.EXCHANGE_CONFIRMATION),
+        assertEquals(List.of(NotificationType.APPOINTMENT_REMINDER, NotificationType.EXCHANGE_CONFIRMATION,
+                        NotificationType.EXCHANGE_CONFIRMATION_REMINDER, NotificationType.AUTO_COMPLETE_SOON),
                 requests.stream().map(NotificationRequested::type).toList());
         assertTrue(requests.stream().allMatch(request -> request.receiverIds().isEmpty()));
     }

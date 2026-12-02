@@ -165,8 +165,9 @@ class WithdrawnMemberAppointmentServiceTest {
         List<NotificationRequested> requests = publishedEvents.stream()
                 .map(NotificationRequested.class::cast)
                 .toList();
-        assertEquals(3, requests.size());
-        assertEquals(List.of(NotificationType.APPOINTMENT_REMINDER, NotificationType.EXCHANGE_CONFIRMATION),
+        assertEquals(5, requests.size());
+        assertEquals(List.of(NotificationType.APPOINTMENT_REMINDER, NotificationType.EXCHANGE_CONFIRMATION,
+                        NotificationType.EXCHANGE_CONFIRMATION_REMINDER, NotificationType.AUTO_COMPLETE_SOON),
                 requests.stream().filter(request -> request.receiverIds().isEmpty())
                         .map(NotificationRequested::type).toList());
         NotificationRequested canceled = requests.stream()

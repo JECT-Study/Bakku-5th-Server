@@ -173,16 +173,39 @@ public class AppointmentNotificationEventListener {
     }
 
     /**
-     * 교환이 끝나면(완료) 남은 사전 알림 · 교환 확인 예약을 모두 취소한다. 완료는 #222 범위의 알림 종류가
-     * 아니므로 눈에 보이는 알림은 만들지 않는다
+     * 교환이 끝나면(완료) 남은 사전 알림 · 교환 확인 · 리마인드 · 자동 완료 예고 예약을 모두 취소한다. 자동
+     * 완료(autoCompleted=true)면 양쪽에 AUTO_COMPLETED를 한 번씩 요청한다. 수동 완료는 #222 범위의 알림
+     * 종류가 아니므로 완료 자체의 눈에 보이는 알림은 만들지 않는다 (F-03-1, #249)
      */
     @TransactionalEventListener
     public void onExchangeCompleted(ExchangeCompleted event) {
         try {
             cancelSchedules(event.appointmentId());
+            if (event.autoCompleted()) {
+                notifyAutoCompleted(event.appointmentId());
+            }
         } catch (RuntimeException e) {
             log.error("교환 완료로 인한 예약 취소 실패. appointmentId={}", event.appointmentId(), e);
         }
+    }
+
+    /**
+     * 자동 완료 커밋 뒤 양쪽에 AUTO_COMPLETED를 한 번씩 요청한다. 상대 회원이 sender다 (AC-8)
+     */
+    private void notifyAutoCompleted(Long appointmentId) {
+        Appointment appointment = appointmentRepository.findById(appointmentId).orElse(null);
+        if (appointment == null) {
+            log.error("자동 완료 알림 발행 실패: 약속을 찾을 수 없음. appointmentId={}", appointmentId);
+            return;
+        }
+        RoomContext room = roomContextOf(appointment.getExchangeId());
+        if (room == null) {
+            return;
+        }
+        notify(NotificationType.AUTO_COMPLETED, appointment.getProposerUserId(), appointment.getReceiverUserId(),
+                room, key(appointmentId, "auto_completed"));
+        notify(NotificationType.AUTO_COMPLETED, appointment.getReceiverUserId(), appointment.getProposerUserId(),
+                room, key(appointmentId, "auto_completed"));
     }
 
     private void notifyCanceledCounterpart(Appointment appointment, Long cancelerId, Long exchangeId,
@@ -243,13 +266,20 @@ public class AppointmentNotificationEventListener {
     }
 
     /**
-     * 확정 때 두 참여자 각각에게 사전 알림(SCHEDULED만, 지난 시각 제외)과 교환 확인을 예약한다 (AC-6~AC-8)
+     * 확정 때 두 참여자 각각에게 사전 알림(SCHEDULED만, 지난 시각 제외), 교환 확인, +24시간 미응답 리마인드,
+     * +48시간 자동 완료 예고를 예약한다 (AC-1, AC-2, AC-6~AC-8, #249)
      */
     private void scheduleReminderAndConfirmation(Appointment appointment, RoomContext room) {
         Instant confirmationOpensAt = appointment.confirmationOpensAt();
         if (confirmationOpensAt != null) {
             scheduleForBoth(NotificationType.EXCHANGE_CONFIRMATION, appointment, room, confirmationOpensAt,
                     AppointmentScheduleKeys.confirmationKey(appointment.getId()), "confirmation");
+            scheduleForBoth(NotificationType.EXCHANGE_CONFIRMATION_REMINDER, appointment, room,
+                    confirmationOpensAt.plus(Duration.ofDays(1)),
+                    AppointmentScheduleKeys.confirmationReminderKey(appointment.getId()), "confirmation_reminder");
+            scheduleForBoth(NotificationType.AUTO_COMPLETE_SOON, appointment, room,
+                    confirmationOpensAt.plus(Duration.ofDays(2)),
+                    AppointmentScheduleKeys.autoCompleteSoonKey(appointment.getId()), "auto_complete_soon");
         }
         if (appointment.getTime().type() == AppointmentTimeType.SCHEDULED) {
             Instant reminderAt = appointment.getTime().scheduledAt().minus(REMINDER_LEAD);
@@ -285,13 +315,19 @@ public class AppointmentNotificationEventListener {
     }
 
     /**
-     * 두 예약 키를 모두 취소한다. 이미 없는 예약 취소도 성공으로 처리된다(AC-9, listener의 기존 삭제 계약)
+     * 네 예약 키(사전 알림, 교환 확인, 24시간 리마인드, 48시간 자동 완료 예고)를 모두 취소한다. 이미 없는 예약
+     * 취소도 성공으로 처리된다(AC-9, listener의 기존 삭제 계약). 응답·취소·완료 등 약속이 끝나는 모든 경로가
+     * 이 메서드를 거쳐 네 예약을 함께 취소한다 (AC-4, #249)
      */
     private void cancelSchedules(Long appointmentId) {
         eventPublisher.publishEvent(NotificationRequested.cancelSchedule(NotificationType.APPOINTMENT_REMINDER,
                 AppointmentScheduleKeys.reminderKey(appointmentId)));
         eventPublisher.publishEvent(NotificationRequested.cancelSchedule(NotificationType.EXCHANGE_CONFIRMATION,
                 AppointmentScheduleKeys.confirmationKey(appointmentId)));
+        eventPublisher.publishEvent(NotificationRequested.cancelSchedule(NotificationType.EXCHANGE_CONFIRMATION_REMINDER,
+                AppointmentScheduleKeys.confirmationReminderKey(appointmentId)));
+        eventPublisher.publishEvent(NotificationRequested.cancelSchedule(NotificationType.AUTO_COMPLETE_SOON,
+                AppointmentScheduleKeys.autoCompleteSoonKey(appointmentId)));
     }
 
     private Long counterpartOf(Appointment appointment, Long memberId) {

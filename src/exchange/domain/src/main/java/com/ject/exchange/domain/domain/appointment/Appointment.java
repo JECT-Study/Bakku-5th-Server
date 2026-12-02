@@ -425,6 +425,44 @@ public class Appointment {
     }
 
     /**
+     * 질문 개시 시각부터 자동 완료 기한까지의 지연(30분 + 3일). infra가 자동 완료 후보를 거를 때 재사용한다 (#249)
+     */
+    public static Duration autoCompletionTotalDelay() {
+        return CONFIRMATION_DELAY.plus(REPLY_DEADLINE);
+    }
+
+    /**
+     * 자동 완료 기한. 확정된 적 없으면 null, 그 외는 교환 확인 질문 개시 시각(confirmationOpensAt) + 3일 (F-03-1)
+     */
+    public Instant autoCompletionAt() {
+        Instant opensAt = confirmationOpensAt();
+        return opensAt == null ? null : opensAt.plus(REPLY_DEADLINE);
+    }
+
+    /**
+     * 자동 완료할 수 있는지. CONFIRMED이고 양쪽 다 교환 확인에 응답하지 않았고 자동 완료 기한에 도달했어야 한다 (F-03-1)
+     */
+    public boolean isAutoCompletableAt(Instant now) {
+        if (status != AppointmentStatus.CONFIRMED || !confirmationReplies.isEmpty()) {
+            return false;
+        }
+        Instant deadline = autoCompletionAt();
+        return deadline != null && !now.isBefore(deadline);
+    }
+
+    /**
+     * 기한이 지난 무응답 확정 약속을 자동 완료한다. 실제 처리 시각을 resolvedAt으로 남긴다 (F-03-1)
+     */
+    public Appointment autoComplete(Instant now) {
+        if (!isAutoCompletableAt(now)) {
+            throw new ExchangeException(ExchangeErrorCode.INVALID_APPOINTMENT_STATUS);
+        }
+        return new Appointment(id, exchangeId, proposerUserId, receiverUserId, AppointmentStatus.COMPLETED,
+                time, place, itemIds, expiresAt, proposerReminderOffsetMinutes, receiverReminderOffsetMinutes,
+                confirmedAt, now, confirmationReplies, createdAt, updatedAt, canceledByUserId, cancelImminent);
+    }
+
+    /**
      * 회원의 교환 확인 응답
      */
     public Optional<ConfirmationReply> replyOf(Long userId) {
