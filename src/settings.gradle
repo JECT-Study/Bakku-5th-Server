@@ -1,9 +1,9 @@
 rootProject.name = 'bakku-5th-server'
 
 include 'app'
-include 'common'
 
-def domains = ['chat', 'exchange', 'notification', 'post', 'reputation', 'user', 'example']
+def commons = ['core', 'web', 'jpa', 'event']
+def domains = ['chat', 'exchange', 'image', 'notification', 'post', 'reputation', 'user', 'example']
 def layers = ['api', 'application', 'domain', 'infrastructure']
 
 domains.each { domain ->
@@ -11,4 +11,9 @@ domains.each { domain ->
         include "${domain}-${layer}"
         project(":${domain}-${layer}").projectDir = file("${domain}/${layer}")
     }
+}
+
+commons.each { common ->
+    include "common-${common}"
+    project(":common-${common}").projectDir = file("common/${common}")
 }

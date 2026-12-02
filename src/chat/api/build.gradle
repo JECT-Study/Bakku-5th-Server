@@ -1,6 +1,14 @@
 dependencies {
     implementation project(':chat-application')
+    implementation project(':common-web')
 
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-websocket'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.1'
+    // ChatServerMessageEventListener의 @TransactionalEventListener(AFTER_COMMIT)에 필요 (#204)
+    implementation 'org.springframework:spring-tx'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation project(':chat-domain')
 }
