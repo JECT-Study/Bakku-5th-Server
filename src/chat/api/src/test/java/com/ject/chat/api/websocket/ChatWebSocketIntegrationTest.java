@@ -57,18 +57,25 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.ApplicationContext;
+import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.converter.JacksonJsonMessageConverter;
+import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
 import org.springframework.messaging.simp.user.SimpUser;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
+import org.springframework.web.socket.messaging.SessionSubscribeEvent;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import tools.jackson.databind.json.JsonMapper;
@@ -82,6 +89,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -106,6 +114,7 @@ class ChatWebSocketIntegrationTest {
     private static final Long MEMBER_ID = 101L;
     private static final Long COUNTERPART_ID = 202L;
     private static final String DESTINATION = "/user/queue/chat-rooms/5";
+    private static final Duration ASYNC_TIMEOUT = Duration.ofSeconds(10);
 
     @LocalServerPort
     private int port;
@@ -133,6 +142,7 @@ class ChatWebSocketIntegrationTest {
 
     private WebSocketStompClient stompClient;
     private final List<StompSession> sessions = new ArrayList<>();
+    private final List<TrackedSubscription> subscriptions = new ArrayList<>();
     private final List<WebSocketStompClient> additionalStompClients = new ArrayList<>();
     private final List<ThreadPoolTaskScheduler> clientHeartbeatSchedulers = new ArrayList<>();
 
@@ -145,12 +155,19 @@ class ChatWebSocketIntegrationTest {
         stompClient.setMessageConverter(new JacksonJsonMessageConverter(JsonMapper.builder().build()));
         stompClient.setTaskScheduler(createClientHeartbeatScheduler());
         stompClient.setDefaultHeartbeat(new long[]{10_000L, 10_000L});
+        stompClient.setReceiptTimeLimit(ASYNC_TIMEOUT.toMillis());
         stompClient.start();
     }
 
     @AfterEach
-    void tearDown() {
+    void tearDown() throws InterruptedException {
+        for (TrackedSubscription trackedSubscription : List.copyOf(subscriptions)) {
+            if (trackedSubscription.session().isConnected()) {
+                unsubscribeAndAwait(trackedSubscription.subscription());
+            }
+        }
         sessions.stream().filter(StompSession::isConnected).forEach(StompSession::disconnect);
+        await("테스트 종료 후 STOMP session 정리", () -> userRegistry.getUserCount() == 0);
         additionalStompClients.forEach(WebSocketStompClient::stop);
         stompClient.stop();
         clientHeartbeatSchedulers.forEach(ThreadPoolTaskScheduler::shutdown);
@@ -167,13 +184,13 @@ class ChatWebSocketIntegrationTest {
         StompSession first = connect("valid-token");
         await(() -> sessionCount() == 1);
 
-        StompSession.Subscription subscription = first.subscribe(DESTINATION, discardFrames());
+        StompSession.Subscription subscription = subscribeAndAwait(first, DESTINATION, discardFrames());
 
         verify(authenticateHandler).authenticate("valid-token");
         await(() -> subscriptionCount() == 1);
         verify(authorizeHandler).authorize(MEMBER_ID, 5L);
 
-        subscription.unsubscribe();
+        unsubscribeAndAwait(subscription);
         await(() -> subscriptionCount() == 0);
 
         StompSession second = connect("valid-token");
@@ -214,7 +231,7 @@ class ChatWebSocketIntegrationTest {
                         new WebSocketHttpHeaders(),
                         connectHeaders("valid-token"),
                         new StompSessionHandlerAdapter() { })
-                .get(3, TimeUnit.SECONDS);
+                .get(ASYNC_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
         sessions.add(silentSession);
         await(() -> sessionCount() == 2);
 
@@ -288,8 +305,7 @@ class ChatWebSocketIntegrationTest {
         when(queryBus.send(any())).thenReturn(delivery());
         StompSession session = connect("valid-token");
         CapturingFrameHandler<ChatRoomEvent> handler = new CapturingFrameHandler<>(ChatRoomEvent.class);
-        session.subscribe(DESTINATION, handler);
-        await(() -> subscriptionCount() == 1);
+        subscribeAndAwait(session, DESTINATION, handler);
 
         session.send("/app/chat-rooms/5/messages", requestPayload());
 
@@ -308,8 +324,7 @@ class ChatWebSocketIntegrationTest {
         StompSession session = connect("valid-token");
         CapturingFrameHandler<ChatCommandErrorResponse> handler =
                 new CapturingFrameHandler<>(ChatCommandErrorResponse.class);
-        session.subscribe("/user/queue/chat-errors", handler);
-        await(() -> subscriptionCount() == 1);
+        subscribeAndAwait(session, "/user/queue/chat-errors", handler);
 
         session.send("/app/chat-rooms/5/messages", requestPayload());
 
@@ -337,11 +352,10 @@ class ChatWebSocketIntegrationTest {
         CapturingFrameHandler<ChatRoomEvent> counterpartRoom = new CapturingFrameHandler<>(ChatRoomEvent.class);
         CountingFrameHandler<ChatUserEvent> readerGlobal = new CountingFrameHandler<>(ChatUserEvent.class, 2);
         CapturingFrameHandler<ChatUserEvent> counterpartGlobal = new CapturingFrameHandler<>(ChatUserEvent.class);
-        readerSession.subscribe(DESTINATION, readerRoom);
-        counterpartSession.subscribe(DESTINATION, counterpartRoom);
-        readerSession.subscribe("/user/queue/chat-rooms", readerGlobal);
-        counterpartSession.subscribe("/user/queue/chat-rooms", counterpartGlobal);
-        await(() -> subscriptionCount(MEMBER_ID) == 2 && subscriptionCount(COUNTERPART_ID) == 2);
+        subscribeAndAwait(readerSession, DESTINATION, readerRoom);
+        subscribeAndAwait(counterpartSession, DESTINATION, counterpartRoom);
+        subscribeAndAwait(readerSession, "/user/queue/chat-rooms", readerGlobal);
+        subscribeAndAwait(counterpartSession, "/user/queue/chat-rooms", counterpartGlobal);
 
         readerSession.send("/app/chat-rooms/5/read", readRequestPayload());
 
@@ -363,9 +377,8 @@ class ChatWebSocketIntegrationTest {
         StompSession session = connect("valid-token");
         CapturingFrameHandler<ChatRoomEvent> roomHandler = new CapturingFrameHandler<>(ChatRoomEvent.class);
         CapturingFrameHandler<ChatUserEvent> globalHandler = new CapturingFrameHandler<>(ChatUserEvent.class);
-        session.subscribe(DESTINATION, roomHandler);
-        session.subscribe("/user/queue/chat-rooms", globalHandler);
-        await(() -> subscriptionCount(MEMBER_ID) == 2);
+        subscribeAndAwait(session, DESTINATION, roomHandler);
+        subscribeAndAwait(session, "/user/queue/chat-rooms", globalHandler);
 
         session.send("/app/chat-rooms/5/read", readRequestPayload());
 
@@ -384,8 +397,7 @@ class ChatWebSocketIntegrationTest {
         StompSession session = connect("valid-token");
         CapturingFrameHandler<ChatCommandErrorResponse> handler =
                 new CapturingFrameHandler<>(ChatCommandErrorResponse.class);
-        session.subscribe("/user/queue/chat-errors", handler);
-        await(() -> subscriptionCount(MEMBER_ID) == 1);
+        subscribeAndAwait(session, "/user/queue/chat-errors", handler);
 
         session.send("/app/chat-rooms/5/read", readRequestPayload());
 
@@ -407,9 +419,8 @@ class ChatWebSocketIntegrationTest {
                 new CapturingFrameHandler<>(ChatCommandErrorResponse.class);
         CapturingFrameHandler<ChatCommandErrorResponse> otherErrors =
                 new CapturingFrameHandler<>(ChatCommandErrorResponse.class);
-        senderSession.subscribe("/user/queue/chat-errors", senderErrors);
-        otherSession.subscribe("/user/queue/chat-errors", otherErrors);
-        await(() -> subscriptionCount(MEMBER_ID) == 1 && subscriptionCount(COUNTERPART_ID) == 1);
+        subscribeAndAwait(senderSession, "/user/queue/chat-errors", senderErrors);
+        subscribeAndAwait(otherSession, "/user/queue/chat-errors", otherErrors);
 
         senderSession.send("/app/chat-rooms/5/messages", requestPayload());
 
@@ -426,8 +437,7 @@ class ChatWebSocketIntegrationTest {
         StompSession session = connect("valid-token");
         CapturingFrameHandler<ChatCommandErrorResponse> errors =
                 new CapturingFrameHandler<>(ChatCommandErrorResponse.class);
-        session.subscribe("/user/queue/chat-errors", errors);
-        await(() -> subscriptionCount() == 1);
+        subscribeAndAwait(session, "/user/queue/chat-errors", errors);
         ChatMessageStompRequest invalidRequest = new ChatMessageStompRequest(
                 "01933f5e-7b2a-7000-8000-000000000001",
                 "01933f5e-7b2a-7000-8000-000000000002",
@@ -455,9 +465,8 @@ class ChatWebSocketIntegrationTest {
                 new CapturingFrameHandler<>(ChatCommandErrorResponse.class);
         CapturingFrameHandler<ChatCommandErrorResponse> secondErrors =
                 new CapturingFrameHandler<>(ChatCommandErrorResponse.class);
-        firstSession.subscribe("/user/queue/chat-errors", firstErrors);
-        secondSession.subscribe("/user/queue/chat-errors", secondErrors);
-        await(() -> sessionCount() == 2 && subscriptionCount() == 2);
+        subscribeAndAwait(firstSession, "/user/queue/chat-errors", firstErrors);
+        subscribeAndAwait(secondSession, "/user/queue/chat-errors", secondErrors);
 
         firstSession.send("/app/chat-rooms/5/messages", requestPayload());
 
@@ -474,16 +483,14 @@ class ChatWebSocketIntegrationTest {
         when(commandBus.send(any())).thenReturn(501L);
         when(queryBus.send(any())).thenReturn(delivery());
         StompSession disconnectedSession = connect("valid-token");
-        disconnectedSession.subscribe(DESTINATION, discardFrames());
-        await(() -> subscriptionCount() == 1);
+        subscribeAndAwait(disconnectedSession, DESTINATION, discardFrames());
 
         disconnectedSession.disconnect();
         await(() -> userRegistry.getUser(MEMBER_ID.toString()) == null);
 
         StompSession reconnectedSession = connect("valid-token");
         CapturingFrameHandler<ChatRoomEvent> roomEvents = new CapturingFrameHandler<>(ChatRoomEvent.class);
-        reconnectedSession.subscribe(DESTINATION, roomEvents);
-        await(() -> subscriptionCount() == 1);
+        subscribeAndAwait(reconnectedSession, DESTINATION, roomEvents);
         reconnectedSession.send("/app/chat-rooms/5/messages", requestPayload());
 
         assertTrue(roomEvents.await());
@@ -502,9 +509,8 @@ class ChatWebSocketIntegrationTest {
                 new CapturingFrameHandler<>(ChatRoomEvent.class);
         CapturingFrameHandler<ChatRoomEvent> secondSubscription =
                 new CapturingFrameHandler<>(ChatRoomEvent.class);
-        session.subscribe(DESTINATION, firstSubscription);
-        session.subscribe(DESTINATION, secondSubscription);
-        await(() -> subscriptionCount() == 2);
+        subscribeAndAwait(session, DESTINATION, firstSubscription);
+        subscribeAndAwait(session, DESTINATION, secondSubscription);
 
         session.send("/app/chat-rooms/5/messages", requestPayload());
 
@@ -541,10 +547,9 @@ class ChatWebSocketIntegrationTest {
                 new CountingFrameHandler<>(ChatRoomEvent.class, 3);
         CountingFrameHandler<ChatUserEvent> readerGlobalEvents =
                 new CountingFrameHandler<>(ChatUserEvent.class, 3);
-        senderSession.subscribe(DESTINATION, senderRoomEvents);
-        readerSession.subscribe(DESTINATION, readerRoomEvents);
-        readerSession.subscribe("/user/queue/chat-rooms", readerGlobalEvents);
-        await(() -> subscriptionCount(MEMBER_ID) == 1 && subscriptionCount(COUNTERPART_ID) == 2);
+        subscribeAndAwait(senderSession, DESTINATION, senderRoomEvents);
+        subscribeAndAwait(readerSession, DESTINATION, readerRoomEvents);
+        subscribeAndAwait(readerSession, "/user/queue/chat-rooms", readerGlobalEvents);
 
         senderSession.send("/app/chat-rooms/5/messages", requestPayload());
         readerSession.send("/app/chat-rooms/5/read",
@@ -588,9 +593,8 @@ class ChatWebSocketIntegrationTest {
         StompSession counterpartSession = connect("counterpart-token");
         CountingFrameHandler<ChatUserEvent> senderEvents = new CountingFrameHandler<>(ChatUserEvent.class, 1);
         CountingFrameHandler<ChatUserEvent> counterpartEvents = new CountingFrameHandler<>(ChatUserEvent.class, 2);
-        senderSession.subscribe("/user/queue/chat-rooms", senderEvents);
-        counterpartSession.subscribe("/user/queue/chat-rooms", counterpartEvents);
-        await(() -> subscriptionCount(MEMBER_ID) == 1 && subscriptionCount(COUNTERPART_ID) == 1);
+        subscribeAndAwait(senderSession, "/user/queue/chat-rooms", senderEvents);
+        subscribeAndAwait(counterpartSession, "/user/queue/chat-rooms", counterpartEvents);
 
         roomStateEventListener.handle(new ChatUserMessageCreated(501L, MEMBER_ID));
 
@@ -619,9 +623,8 @@ class ChatWebSocketIntegrationTest {
         StompSession session = connect("valid-token");
         CapturingFrameHandler<ChatRoomEvent> roomEvent = new CapturingFrameHandler<>(ChatRoomEvent.class);
         CapturingFrameHandler<ChatUserEvent> userEvent = new CapturingFrameHandler<>(ChatUserEvent.class);
-        session.subscribe(DESTINATION, roomEvent);
-        session.subscribe("/user/queue/chat-rooms", userEvent);
-        await(() -> subscriptionCount(MEMBER_ID) == 2);
+        subscribeAndAwait(session, DESTINATION, roomEvent);
+        subscribeAndAwait(session, "/user/queue/chat-rooms", userEvent);
 
         roomStateEventListener.handle(new ChatRoomNotificationChanged(5L, MEMBER_ID));
 
@@ -649,9 +652,8 @@ class ChatWebSocketIntegrationTest {
         StompSession remainingSession = connect("remaining-token");
         CountingFrameHandler<ChatUserEvent> leaverEvents = new CountingFrameHandler<>(ChatUserEvent.class, 2);
         CountingFrameHandler<ChatRoomEvent> remainingEvents = new CountingFrameHandler<>(ChatRoomEvent.class, 2);
-        leaverSession.subscribe("/user/queue/chat-rooms", leaverEvents);
-        remainingSession.subscribe(DESTINATION, remainingEvents);
-        await(() -> subscriptionCount(MEMBER_ID) == 1 && subscriptionCount(COUNTERPART_ID) == 1);
+        subscribeAndAwait(leaverSession, "/user/queue/chat-rooms", leaverEvents);
+        subscribeAndAwait(remainingSession, DESTINATION, remainingEvents);
 
         roomStateEventListener.handle(new ChatRoomParticipantLeft(5L, MEMBER_ID, COUNTERPART_ID));
 
@@ -675,9 +677,41 @@ class ChatWebSocketIntegrationTest {
                         new WebSocketHttpHeaders(),
                         connectHeaders(accessToken),
                         handler)
-                .get(3, TimeUnit.SECONDS);
+                .get(ASYNC_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        session.setAutoReceipt(true);
         sessions.add(session);
         return session;
+    }
+
+    private StompSession.Subscription subscribeAndAwait(
+            StompSession session, String destination, StompFrameHandler frameHandler) throws InterruptedException {
+        StompSession.Subscription subscription = session.subscribe(destination, frameHandler);
+        awaitReceipt(subscription, "SUBSCRIBE " + destination);
+        subscriptions.add(new TrackedSubscription(session, subscription));
+        return subscription;
+    }
+
+    private void unsubscribeAndAwait(StompSession.Subscription subscription) throws InterruptedException {
+        int expectedSubscriptionCount = totalSubscriptionCount() - 1;
+        subscription.unsubscribe();
+        await("UNSUBSCRIBE broker registry 반영",
+                () -> totalSubscriptionCount() == expectedSubscriptionCount);
+        subscriptions.removeIf(trackedSubscription -> trackedSubscription.subscription().equals(subscription));
+    }
+
+    private static void awaitReceipt(StompSession.Receiptable receiptable, String operation)
+            throws InterruptedException {
+        CountDownLatch completion = new CountDownLatch(1);
+        AtomicBoolean receiptLost = new AtomicBoolean(false);
+        receiptable.addReceiptTask(completion::countDown);
+        receiptable.addReceiptLostTask(() -> {
+            receiptLost.set(true);
+            completion.countDown();
+        });
+
+        assertTrue(completion.await(ASYNC_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS),
+                operation + " receipt를 제한 시간 안에 받지 못했다");
+        assertTrue(!receiptLost.get(), operation + " receipt가 유실됐다");
     }
 
     private static StompHeaders connectHeaders(String accessToken) {
@@ -758,6 +792,13 @@ class ChatWebSocketIntegrationTest {
         return user.getSessions().stream().mapToInt(session -> session.getSubscriptions().size()).sum();
     }
 
+    private int totalSubscriptionCount() {
+        return userRegistry.getUsers().stream()
+                .flatMap(user -> user.getSessions().stream())
+                .mapToInt(session -> session.getSubscriptions().size())
+                .sum();
+    }
+
     private static StompFrameHandler discardFrames() {
         return new StompFrameHandler() {
             @Override
@@ -772,15 +813,24 @@ class ChatWebSocketIntegrationTest {
     }
 
     private static void await(BooleanSupplier condition) throws InterruptedException {
-        await(Duration.ofSeconds(3), condition);
+        await("비동기 조건 충족", ASYNC_TIMEOUT, condition);
     }
 
     private static void await(Duration timeout, BooleanSupplier condition) throws InterruptedException {
+        await("비동기 조건 충족", timeout, condition);
+    }
+
+    private static void await(String description, BooleanSupplier condition) throws InterruptedException {
+        await(description, ASYNC_TIMEOUT, condition);
+    }
+
+    private static void await(String description, Duration timeout, BooleanSupplier condition)
+            throws InterruptedException {
         long deadline = System.nanoTime() + timeout.toNanos();
         while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
             Thread.sleep(20);
         }
-        assertTrue(condition.getAsBoolean());
+        assertTrue(condition.getAsBoolean(), description + "을 제한 시간 안에 확인하지 못했다");
     }
 
     private ThreadPoolTaskScheduler createClientHeartbeatScheduler() {
@@ -797,6 +847,7 @@ class ChatWebSocketIntegrationTest {
         client.setMessageConverter(new JacksonJsonMessageConverter(JsonMapper.builder().build()));
         client.setTaskScheduler(scheduler);
         client.setDefaultHeartbeat(new long[]{10_000L, 10_000L});
+        client.setReceiptTimeLimit(ASYNC_TIMEOUT.toMillis());
         client.start();
         additionalStompClients.add(client);
         return client;
@@ -818,7 +869,7 @@ class ChatWebSocketIntegrationTest {
         }
 
         private boolean await() throws InterruptedException {
-            return latch.await(3, TimeUnit.SECONDS);
+            return latch.await(ASYNC_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
         }
 
     }
@@ -854,7 +905,7 @@ class ChatWebSocketIntegrationTest {
         }
 
         private boolean await() throws InterruptedException {
-            return latch.await(3, TimeUnit.SECONDS);
+            return latch.await(ASYNC_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
         }
 
     }
@@ -880,11 +931,46 @@ class ChatWebSocketIntegrationTest {
         }
 
         private boolean await() throws InterruptedException {
-            return latch.await(3, TimeUnit.SECONDS);
+            return latch.await(ASYNC_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
         }
 
         private boolean receivesNothingFor(long milliseconds) throws InterruptedException {
             return !latch.await(milliseconds, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    private record TrackedSubscription(
+            StompSession session,
+            StompSession.Subscription subscription) {
+    }
+
+    private static final class SubscriptionReceiptPublisher
+            implements ApplicationListener<SessionSubscribeEvent> {
+
+        private final MessageChannel clientOutboundChannel;
+
+        private SubscriptionReceiptPublisher(MessageChannel clientOutboundChannel) {
+            this.clientOutboundChannel = clientOutboundChannel;
+        }
+
+        @Override
+        public void onApplicationEvent(SessionSubscribeEvent event) {
+            StompHeaderAccessor subscribeHeaders = StompHeaderAccessor.wrap(event.getMessage());
+            String receiptId = subscribeHeaders.getReceipt();
+            if (receiptId == null) {
+                return;
+            }
+
+            // Simple broker는 RECEIPT를 만들지 않으므로, 실제 구독 이벤트 이후 테스트 전용 frame을 보낸다.
+            StompHeaderAccessor receiptHeaders = StompHeaderAccessor.create(StompCommand.RECEIPT);
+            receiptHeaders.setSessionId(subscribeHeaders.getSessionId());
+            receiptHeaders.setReceiptId(receiptId);
+            receiptHeaders.setLeaveMutable(true);
+            boolean sent = clientOutboundChannel.send(
+                    MessageBuilder.createMessage(new byte[0], receiptHeaders.getMessageHeaders()));
+            if (!sent) {
+                throw new IllegalStateException("SUBSCRIBE receipt frame 전송에 실패했다");
+            }
         }
     }
 
@@ -919,6 +1005,12 @@ class ChatWebSocketIntegrationTest {
         @Bean
         ChatStompErrorHandler chatStompErrorHandler() {
             return new ChatStompErrorHandler(JsonMapper.builder().build());
+        }
+
+        @Bean
+        SubscriptionReceiptPublisher subscriptionReceiptPublisher(
+                @Qualifier("clientOutboundChannel") MessageChannel clientOutboundChannel) {
+            return new SubscriptionReceiptPublisher(clientOutboundChannel);
         }
 
         @Bean
