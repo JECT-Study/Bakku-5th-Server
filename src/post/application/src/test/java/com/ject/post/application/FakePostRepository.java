@@ -19,6 +19,7 @@ public class FakePostRepository implements PostRepository {
     public int deleteCalls;
     public int updateStatusesCalls;
     public RuntimeException updateStatusesFailure;
+    public RuntimeException deleteFailure;
 
     public FakePostRepository(Instant createdAt) {
         this.createdAt = createdAt;
@@ -46,6 +47,9 @@ public class FakePostRepository implements PostRepository {
     @Override
     public void delete(Post post) {
         deleteCalls++;
+        if (deleteFailure != null) {
+            throw deleteFailure;
+        }
         posts.put(post.getId(), copy(post));
     }
 
