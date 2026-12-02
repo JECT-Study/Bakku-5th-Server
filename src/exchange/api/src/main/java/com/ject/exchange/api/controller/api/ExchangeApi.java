@@ -2,9 +2,12 @@ package com.ject.exchange.api.controller.api;
 
 import com.ject.common.web.auth.LoginMember;
 import com.ject.common.web.response.ApiResponse;
+import com.ject.exchange.api.dto.request.CompleteExchangeManuallyRequest;
 import com.ject.exchange.api.dto.request.CreateExchangeRequest;
 import com.ject.exchange.api.dto.request.NewItemRequest;
+import com.ject.exchange.api.dto.response.CompleteExchangeManuallyResponse;
 import com.ject.exchange.api.dto.response.ExchangeResponse;
+import com.ject.exchange.api.dto.response.ManualCompletionCandidateResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -17,6 +20,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
+
+import java.util.List;
 
 @Tag(name = "Exchange", description = "교환 요청 · 상세 · 새로 작성한 아이템 수정")
 @RequestMapping("/api/v1/exchanges")
@@ -38,4 +43,17 @@ public interface ExchangeApi {
     ApiResponse<ExchangeResponse> updateNewItem(@Parameter(hidden = true) @LoginMember Long memberId,
                                                 @PathVariable("exchangeId") Long exchangeId,
                                                 @Valid @RequestBody NewItemRequest request);
+
+    @Operation(summary = "✅ G-02-3 교환 완료로 바꾸기 후보 조회", description = "약속 없이 교환한 게시글 작성자가 선택할 수 있는 후보를 조회합니다. 대상 글의 ACTIVE 교환 중 요청자가 채팅방에 남아 있는 교환만 포함하며, 후보가 없으면 빈 배열입니다.")
+    @GetMapping("/posts/{postId}/manual-completion-candidates")
+    ApiResponse<List<ManualCompletionCandidateResponse>> getManualCompletionCandidates(
+            @Parameter(hidden = true) @LoginMember Long memberId,
+            @PathVariable("postId") Long postId);
+
+    @Operation(summary = "✅ G-02-3 교환 완료로 바꾸기", description = "게시글 작성자가 후보 하나를 선택해 대상 글과 교환을 완료합니다. 같은 글에 걸린 진행 중인 약속 제안은 취소됩니다.")
+    @PostMapping("/posts/{postId}/manual-completion")
+    ApiResponse<CompleteExchangeManuallyResponse> completeExchangeManually(
+            @Parameter(hidden = true) @LoginMember Long memberId,
+            @PathVariable("postId") Long postId,
+            @Valid @RequestBody CompleteExchangeManuallyRequest request);
 }

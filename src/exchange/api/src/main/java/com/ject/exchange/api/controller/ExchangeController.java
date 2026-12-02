@@ -5,14 +5,21 @@ import com.ject.common.core.cqrs.query.QueryBus;
 import com.ject.common.web.image.ImageUrlResolver;
 import com.ject.common.web.response.ApiResponse;
 import com.ject.exchange.api.controller.api.ExchangeApi;
+import com.ject.exchange.api.dto.request.CompleteExchangeManuallyRequest;
 import com.ject.exchange.api.dto.request.CreateExchangeRequest;
 import com.ject.exchange.api.dto.request.NewItemRequest;
+import com.ject.exchange.api.dto.response.CompleteExchangeManuallyResponse;
 import com.ject.exchange.api.dto.response.ExchangeResponse;
+import com.ject.exchange.api.dto.response.ManualCompletionCandidateResponse;
 import com.ject.exchange.application.dto.command.UpdateNewItemCommand;
 import com.ject.exchange.application.dto.dto.ExchangeResult;
+import com.ject.exchange.application.dto.dto.ManualCompletionCandidateResult;
 import com.ject.exchange.application.dto.query.GetExchangeQuery;
+import com.ject.exchange.application.dto.query.GetManualCompletionCandidatesQuery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -46,5 +53,24 @@ public class ExchangeController implements ExchangeApi {
         Long id = commandBus.send(new UpdateNewItemCommand(exchangeId, memberId, request.toNewItem()));
         ExchangeResult result = queryBus.send(GetExchangeQuery.builder().exchangeId(id).viewerId(memberId).build());
         return ApiResponse.success(ExchangeResponse.from(result, imageUrlResolver));
+    }
+
+    @Override
+    public ApiResponse<List<ManualCompletionCandidateResponse>> getManualCompletionCandidates(Long memberId,
+                                                                                               Long postId) {
+        List<ManualCompletionCandidateResult> results = queryBus.send(GetManualCompletionCandidatesQuery.builder()
+                .postId(postId)
+                .viewerId(memberId)
+                .build());
+        return ApiResponse.success(results.stream()
+                .map(result -> ManualCompletionCandidateResponse.from(result, imageUrlResolver))
+                .toList());
+    }
+
+    @Override
+    public ApiResponse<CompleteExchangeManuallyResponse> completeExchangeManually(Long memberId, Long postId,
+                                                                                  CompleteExchangeManuallyRequest request) {
+        Long exchangeId = commandBus.send(request.toCommand(postId, memberId));
+        return ApiResponse.success(CompleteExchangeManuallyResponse.from(exchangeId));
     }
 }

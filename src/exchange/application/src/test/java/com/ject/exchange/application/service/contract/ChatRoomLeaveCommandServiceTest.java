@@ -192,6 +192,7 @@ class ChatRoomLeaveCommandServiceTest {
         @Override public Optional<Long> findPostIdOf(Long id) { return findById(id).map(Exchange::getPostId); }
         @Override public boolean existsCompletedByPostIdExcludingExchange(Long postId, Long excludedExchangeId) { return false; }
         @Override public List<Long> findIdsByOfferedSourcePostIdIn(Collection<Long> postIds) { return List.of(); }
+        @Override public List<Exchange> findActiveByPostIdOrderByCreatedAt(Long postId) { return List.of(); }
     }
 
     private static final class FakeAppointmentRepository implements AppointmentRepository {
