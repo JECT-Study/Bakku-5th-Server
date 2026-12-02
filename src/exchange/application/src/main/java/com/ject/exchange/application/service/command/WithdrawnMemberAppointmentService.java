@@ -8,6 +8,7 @@ import com.ject.exchange.domain.repository.PostLockRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -28,10 +29,11 @@ public class WithdrawnMemberAppointmentService {
 
     /**
      * 탈퇴 회원이 참여한 진행 중(PROPOSED · CONFIRMED) 약속을 탈퇴 사유로 취소한다 (#139)
+     * AFTER_COMMIT 리스너에서 호출되어 참여할 활성 트랜잭션이 없으므로 REQUIRES_NEW로 새 트랜잭션을 연다 (#225)
      * @param memberId 탈퇴한 회원 id
      * @param withdrawnAt 회원 탈퇴가 확정된 시각
      */
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void cancelActiveAppointments(Long memberId, Instant withdrawnAt) {
         List<Long> candidateIds = appointmentRepository.findIdsByMemberIdAndStatuses(memberId, ACTIVE_STATUSES);
         for (Long appointmentId : candidateIds) {
