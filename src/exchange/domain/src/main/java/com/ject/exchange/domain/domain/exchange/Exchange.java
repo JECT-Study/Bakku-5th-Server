@@ -156,6 +156,25 @@ public class Exchange {
     }
 
     /**
+     * 게시글 작성자가 약속 없이 선택한 후보로 대상 글과 교환을 함께 완료한다. 작성자 본인 확인, 진행 중 상태 확인,
+     * 같은 선택의 재요청을 성공 no-op으로 보는 멱등 판정을 포함한다 (G-02-3, spec 결정 2)
+     * @param ownerId 완료를 요청한 회원 ID (게시글 작성자)
+     * @param now 완료 시각
+     */
+    public Exchange completeManually(Long ownerId, Instant now) {
+        if (!this.ownerId.equals(ownerId)) {
+            throw new ExchangeException(ExchangeErrorCode.NOT_POST_OWNER);
+        }
+        if (this.status == ExchangeStatus.COMPLETED) {
+            // 같은 작성자의 재요청은 상태를 다시 바꾸지 않는 성공 no-op이다 (spec 결정 2)
+            return this;
+        }
+        validateActive();
+        return new Exchange(id, postId, requestUserId, this.ownerId, offerType, offeredItems,
+                ExchangeStatus.COMPLETED, now, createdAt, updatedAt);
+    }
+
+    /**
      * 새로 작성한 아이템의 사진을 바꾼다 (정식 key, 순서대로)
      */
     public Exchange withNewItemImages(List<String> imageKeys) {

@@ -92,4 +92,13 @@ public class JpaExchangeRepository implements ExchangeRepository {
         }
         return offeredItemEntityRepository.findDistinctExchangeIdBySourcePostIdIn(postIds);
     }
+
+    @Override
+    @Transactional
+    public List<Exchange> findActiveByPostIdOrderByCreatedAt(Long postId) {
+        return exchangeEntityRepository
+                .findByPostIdAndStatusOrderByCreatedAtAscIdAsc(postId, ExchangeStatus.ACTIVE).stream()
+                .map(this::toDomain)
+                .toList();
+    }
 }

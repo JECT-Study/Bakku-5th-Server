@@ -1,6 +1,7 @@
 package com.ject.exchange.application.service.query;
 
 import com.ject.exchange.application.dto.dto.ChatRoomInfo;
+import com.ject.exchange.application.dto.dto.ChatRoomNotificationSetting;
 import com.ject.exchange.application.port.ChatRoomPort;
 
 import java.util.HashMap;
@@ -10,6 +11,7 @@ import java.util.Optional;
 class FakeChatRoomPort implements ChatRoomPort {
 
     private final Map<Long, Long> chatRoomIdByExchangeId = new HashMap<>();
+    private final Map<Long, ChatRoomNotificationSetting> notificationSettingByExchangeId = new HashMap<>();
 
     @Override
     public ChatRoomInfo lockAndFind(Long postId, Long requesterId) {
@@ -26,7 +28,20 @@ class FakeChatRoomPort implements ChatRoomPort {
         return Optional.ofNullable(chatRoomIdByExchangeId.get(exchangeId));
     }
 
+    @Override
+    public Optional<ChatRoomNotificationSetting> findNotificationSettingByExchangeId(Long exchangeId) {
+        return Optional.ofNullable(notificationSettingByExchangeId.get(exchangeId));
+    }
+
     void register(Long exchangeId, Long chatRoomId) {
         chatRoomIdByExchangeId.put(exchangeId, chatRoomId);
+    }
+
+    void registerParticipants(Long exchangeId, Long chatRoomId, Long... memberIds) {
+        notificationSettingByExchangeId.put(exchangeId, new ChatRoomNotificationSetting(chatRoomId,
+                java.util.Arrays.stream(memberIds)
+                        .map(memberId -> new ChatRoomNotificationSetting.ParticipantNotificationSetting(
+                                memberId, false))
+                        .toList()));
     }
 }
