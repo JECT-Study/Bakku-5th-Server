@@ -668,16 +668,17 @@ class ChatWebSocketIntegrationTest {
     }
 
     private StompSession connect(String accessToken) throws Exception {
-        return connect(accessToken, new StompSessionHandlerAdapter() { });
+        return connect(accessToken, new ConnectionReadySessionHandler() { });
     }
 
-    private StompSession connect(String accessToken, StompSessionHandlerAdapter handler) throws Exception {
+    private StompSession connect(String accessToken, ConnectionReadySessionHandler handler) throws Exception {
         StompSession session = stompClient.connectAsync(
                         "ws://localhost:" + port + "/ws",
                         new WebSocketHttpHeaders(),
                         connectHeaders(accessToken),
                         handler)
                 .get(ASYNC_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        handler.awaitConnected();
         session.setAutoReceipt(true);
         sessions.add(session);
         return session;
@@ -853,7 +854,25 @@ class ChatWebSocketIntegrationTest {
         return client;
     }
 
-    private static final class ErrorFrameHandler extends StompSessionHandlerAdapter {
+    private abstract static class ConnectionReadySessionHandler extends StompSessionHandlerAdapter {
+        private final CountDownLatch connectedLatch = new CountDownLatch(1);
+
+        @Override
+        public final void afterConnected(StompSession session, StompHeaders connectedHeaders) {
+            handleConnected(session, connectedHeaders);
+            connectedLatch.countDown();
+        }
+
+        protected void handleConnected(StompSession session, StompHeaders connectedHeaders) {
+        }
+
+        private void awaitConnected() throws InterruptedException {
+            assertTrue(connectedLatch.await(ASYNC_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS),
+                    "STOMP CONNECTED callback을 제한 시간 안에 받지 못했다");
+        }
+    }
+
+    private static final class ErrorFrameHandler extends ConnectionReadySessionHandler {
         private final CountDownLatch latch = new CountDownLatch(1);
         private volatile StompHeaders headers;
 
@@ -874,11 +893,11 @@ class ChatWebSocketIntegrationTest {
 
     }
 
-    private static final class HeartbeatSessionHandler extends StompSessionHandlerAdapter {
+    private static final class HeartbeatSessionHandler extends ConnectionReadySessionHandler {
         private volatile StompHeaders connectedHeaders;
 
         @Override
-        public void afterConnected(StompSession session, StompHeaders connectedHeaders) {
+        protected void handleConnected(StompSession session, StompHeaders connectedHeaders) {
             this.connectedHeaders = connectedHeaders;
         }
     }
