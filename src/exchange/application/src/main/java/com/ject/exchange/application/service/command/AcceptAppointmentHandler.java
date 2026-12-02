@@ -68,9 +68,10 @@ public class AcceptAppointmentHandler implements CommandHandler<AcceptAppointmen
                 .toList();
         // 예약중 요청이 실패하면 확정 · 자동 거절도 남지 않아야 하므로 저장보다 먼저 요청한다 (E-04-1 "한 번에 처리")
         reserve(exchange.getPostId(), sourcePostIds);
-        // Todo: 약속 전 알림 · 교환 확인 예약
         autoRejected.forEach(appointmentRepository::save);
         Appointment saved = appointmentRepository.save(confirmed);
+        // APPOINTMENT_CONFIRMED · 자동 취소 알림 · 사전 알림·교환 확인 예약은 이 이벤트를 받는
+        // AppointmentNotificationEventListener가 처리한다 (#222)
         eventPublisher.publishEvent(new AppointmentConfirmed(saved.getId(), exchange.getId(),
                 autoRejected.stream().map(Appointment::getId).toList(), postIds, now));
         return saved.getId();

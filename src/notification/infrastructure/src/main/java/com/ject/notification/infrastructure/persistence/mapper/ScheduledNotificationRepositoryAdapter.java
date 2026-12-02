@@ -35,7 +35,7 @@ public class ScheduledNotificationRepositoryAdapter implements ScheduledNotifica
                 notification.getSenderId(),
                 notification.getTargetType() == null ? null : notification.getTargetType().name(),
                 notification.getTargetId(), jsonMapper.writeValueAsString(notification.getParams()),
-                notification.getFireAt()));
+                notification.getFireAt(), notification.getNotificationKey(), notification.isPushAllowed()));
     }
 
     @Override
@@ -58,6 +58,7 @@ public class ScheduledNotificationRepositoryAdapter implements ScheduledNotifica
     private ScheduledNotification toDomain(ScheduledNotificationJpaEntity entity) {
         return ScheduledNotification.restore(entity.getId(), entity.getScheduleKey(), entity.getReceiverId(),
                 entity.getType(), entity.getSenderId(), entity.getTargetType(), entity.getTargetId(),
-                jsonMapper.readValue(entity.getParams(), PARAMS_TYPE), entity.getFireAt());
+                jsonMapper.readValue(entity.getParams(), PARAMS_TYPE), entity.getFireAt(),
+                entity.getNotificationKey(), entity.isPushAllowed());
     }
 }

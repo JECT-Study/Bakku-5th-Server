@@ -12,6 +12,7 @@ import com.ject.notification.domain.domain.NotificationSettingType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NotificationDispatchServiceTest {
+
+    private static final String FEATURE = "exchange-appointment-notification";
 
     private static final Long SENDER_ID = 202L;
     private static final NotificationRequested.Target CHAT_ROOM =
@@ -270,6 +273,41 @@ class NotificationDispatchServiceTest {
 
         // then
         assertEquals(1, notificationRepository.findAll().size());
+    }
+
+    @Test
+    @Tag(FEATURE)
+    @Tag("AC:exchange-appointment-notification:AC-10")
+    @DisplayName("방 알림을 끈 수신자는 목록에 저장하지만 푸시 대상에서는 제외한다")
+    void mutedRoomStoresListWithoutPush() {
+        NotificationRequested request = new NotificationRequested(NotificationType.APPOINTMENT_PROPOSED,
+                List.of(101L, 303L), SENDER_ID, CHAT_ROOM,
+                Map.of(NotificationRequested.PRODUCT_NAME, "포켓몬 카드"), null, null,
+                "appointment:7:proposed", List.of(303L));
+
+        dispatchService.dispatch(request);
+
+        assertEquals(List.of(101L, 303L), notificationRepository.findAll().stream()
+                .map(Notification::getReceiverId).toList());
+        assertEquals(List.of("fcm-303"), pushSender.sent().getFirst().pushTokens());
+    }
+
+    @Test
+    @Tag(FEATURE)
+    @Tag("AC:exchange-appointment-notification:AC-12")
+    @DisplayName("동일 멱등 키를 재처리하면 목록과 푸시를 한 번만 만든다")
+    void duplicateNotificationKeyIsProcessedOnce() {
+        NotificationRequested request = new NotificationRequested(NotificationType.APPOINTMENT_CONFIRMED,
+                List.of(101L), SENDER_ID, CHAT_ROOM,
+                Map.of(NotificationRequested.PRODUCT_NAME, "포켓몬 카드"), null, null,
+                "appointment:7:confirmed", List.of(101L));
+
+        dispatchService.dispatch(request);
+        dispatchService.dispatch(request);
+
+        assertEquals(1, notificationRepository.findAll().size());
+        assertEquals(1, pushSender.sent().size());
+        assertEquals("appointment:7:confirmed", notificationRepository.findAll().getFirst().getNotificationKey());
     }
 
     private NotificationDispatchService service(PushTokenPort pushTokenPort) {

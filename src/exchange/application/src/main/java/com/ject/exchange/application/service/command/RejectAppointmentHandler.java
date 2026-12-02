@@ -48,8 +48,8 @@ public class RejectAppointmentHandler implements CommandHandler<RejectAppointmen
 
         Instant now = serviceTime.now();
         Appointment rejected = appointment.reject(command.rejecterId(), now);
-        // Todo: 제안자 알림 (P-07-04)
         Appointment saved = appointmentRepository.save(rejected);
+        // 제안자에게 APPOINTMENT_REJECTED 알림은 이 이벤트를 받는 AppointmentNotificationEventListener가 보낸다 (#222)
         eventPublisher.publishEvent(new AppointmentProposalResolved(saved.getId(), exchange.getId(),
                 AppointmentProposalResolution.REJECTED, now));
         return saved.getId();

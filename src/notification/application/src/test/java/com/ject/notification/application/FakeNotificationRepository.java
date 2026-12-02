@@ -21,6 +21,17 @@ class FakeNotificationRepository implements NotificationRepository {
     }
 
     @Override
+    public List<Notification> saveNewByNotificationKey(List<Notification> notifications) {
+        List<Notification> fresh = notifications.stream()
+                .filter(candidate -> candidate.getNotificationKey() == null || store.stream().noneMatch(saved ->
+                        candidate.getReceiverId().equals(saved.getReceiverId())
+                                && candidate.getNotificationKey().equals(saved.getNotificationKey())))
+                .toList();
+        store.addAll(fresh);
+        return fresh;
+    }
+
+    @Override
     public List<Notification> findPage(Long receiverId, Instant createdFrom, Long cursorId, int limit) {
         return store.stream()
                 .filter(notification -> notification.getReceiverId().equals(receiverId))
@@ -79,7 +90,7 @@ class FakeNotificationRepository implements NotificationRepository {
                 store.set(i, Notification.restore(notification.getId(), notification.getReceiverId(),
                         notification.getType(), notification.getTitle(), notification.getBody(),
                         notification.getTargetType(), notification.getTargetId(), readAt,
-                        notification.getCreatedAt()));
+                        notification.getCreatedAt(), notification.getNotificationKey()));
                 updated++;
             }
         }

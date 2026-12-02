@@ -45,17 +45,22 @@ public class NotificationJpaEntity extends BaseEntity {
     @Column(name = "read_at")
     private Instant readAt;
 
+    /** 같은 결과의 중복 저장을 막는 멱등 키, 없으면 null (#222) */
+    @Column(name = "notification_key", updatable = false, length = 100)
+    private String notificationKey;
+
     protected NotificationJpaEntity() {
     }
 
     public NotificationJpaEntity(Long receiverId, NotificationType type, String title, String body,
-                                 NotificationTargetType targetType, Long targetId) {
+                                 NotificationTargetType targetType, Long targetId, String notificationKey) {
         this.receiverId = receiverId;
         this.type = type;
         this.title = title;
         this.body = body;
         this.targetType = targetType;
         this.targetId = targetId;
+        this.notificationKey = notificationKey;
     }
 
     public Long getId() {
@@ -88,5 +93,10 @@ public class NotificationJpaEntity extends BaseEntity {
 
     public Instant getReadAt() {
         return readAt;
+    }
+
+    /** 멱등 키가 없는 알림이면 null (#222) */
+    public String getNotificationKey() {
+        return notificationKey;
     }
 }

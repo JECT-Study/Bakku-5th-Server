@@ -5,11 +5,15 @@ import com.ject.common.event.exchange.AppointmentCanceled;
 import com.ject.common.event.exchange.AppointmentCancellationSource;
 import com.ject.common.event.exchange.ExchangeCompleted;
 import com.ject.common.event.exchange.ExchangeTimelineCompleted;
+import com.ject.common.event.notification.NotificationRequested;
+import com.ject.common.event.notification.NotificationType;
 import com.ject.exchange.application.dto.command.AcceptAppointmentCommand;
 import com.ject.exchange.application.dto.command.RespondConfirmationCommand;
 import com.ject.exchange.application.dto.dto.AppointmentResult;
 import com.ject.exchange.application.dto.dto.ConfirmationSummary;
 import com.ject.exchange.application.dto.dto.PostInfo;
+import com.ject.exchange.application.dto.dto.ChatRoomNotificationSetting;
+import com.ject.exchange.application.event.AppointmentNotificationEventListener;
 import com.ject.exchange.application.dto.query.GetAppointmentQuery;
 import com.ject.exchange.application.service.query.GetAppointmentHandler;
 import com.ject.exchange.domain.domain.appointment.Appointment;
@@ -648,6 +652,34 @@ class RespondConfirmationHandlerTest {
 
         assertEquals(List.of(new AppointmentCanceled(APPOINTMENT_ID, EXCHANGE_ID,
                 List.of(POST_P0, SOURCE_POST_P1), AppointmentCancellationSource.NOT_MET, NOW)), publishedEvents);
+    }
+
+    @Test
+    @DisplayName("먼저 NOT_MET으로 답해 실제 취소되면 상대에게 약속 취소 알림을 발행한다")
+    void notificationListener_notMetCancellation_notifiesCounterpart() {
+        givenConfirmedAppointment();
+        handlerAt(NOW).handle(notMet(REQUESTER_ID, NotMetReason.NO_SHOW, null));
+        AppointmentCanceled canceled = (AppointmentCanceled) publishedEvents.get(0);
+        publishedEvents.clear();
+        FakeChatRoomPort chatRoomPort = new FakeChatRoomPort();
+        chatRoomPort.notificationSetting(EXCHANGE_ID, new ChatRoomNotificationSetting(7000L, List.of(
+                new ChatRoomNotificationSetting.ParticipantNotificationSetting(REQUESTER_ID, true),
+                new ChatRoomNotificationSetting.ParticipantNotificationSetting(OWNER_ID, true))));
+        AppointmentNotificationEventListener listener = new AppointmentNotificationEventListener(
+                appointmentRepository, exchangeRepository, postPort, chatRoomPort, publishedEvents::add);
+
+        listener.onCanceled(canceled);
+
+        List<NotificationRequested> notifications = publishedEvents.stream()
+                .filter(NotificationRequested.class::isInstance)
+                .map(NotificationRequested.class::cast)
+                .toList();
+        NotificationRequested visible = notifications.stream()
+                .filter(request -> request.type() == NotificationType.APPOINTMENT_CANCELED)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(List.of(OWNER_ID), visible.receiverIds());
+        assertEquals(REQUESTER_ID, visible.senderId());
     }
 
     @Test

@@ -10,6 +10,20 @@ public interface NotificationRepository {
     void saveAll(List<Notification> notifications);
 
     /**
+     * 알림 멱등 키 · 받는 사람 조합이 이미 저장되어 있으면 건너뛰고, 새로 저장된 건만 돌려준다.
+     * 멱등 키가 없는 알림은 항상 새로 저장한다. 호출부는 반환값으로 수신자별 신규 저장 여부를 판정해 푸시 대상을 정한다 (#222)
+     * <p>
+     * 기본 구현은 (notification_key, receiver_id) unique 제약이 아직 없어 멱등 판정 없이 그대로 저장한다.
+     * 제약이 생기면 이 기본 구현을 실제 멱등 저장으로 대체한다.
+     *
+     * @return 이번에 새로 저장된 알림만. 받는 사람 순서를 보존한다
+     */
+    default List<Notification> saveNewByNotificationKey(List<Notification> notifications) {
+        saveAll(notifications);
+        return List.copyOf(notifications);
+    }
+
+    /**
      * 받은 사람의 알림을 최신순(id 내림차순)으로 가져온다.
      *
      * @param createdFrom 이 시각 이후에 받은 알림만

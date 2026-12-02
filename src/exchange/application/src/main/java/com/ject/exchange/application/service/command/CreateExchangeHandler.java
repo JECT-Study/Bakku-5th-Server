@@ -80,18 +80,20 @@ public class CreateExchangeHandler implements CommandHandler<CreateExchangeComma
             newItemImageKeys = attachImages(command.requesterId(), saved.getId(), command.newItem().imageKeys());
             saved = exchangeRepository.save(saved.withNewItemImages(newItemImageKeys));
         }
-        createChatRoom(saved.getId(), command.postId(), command.requesterId(), post.ownerId(), newItemImageKeys);
+        createChatRoom(saved.getId(), command.postId(), command.requesterId(), post.ownerId(), post.title(),
+                newItemImageKeys);
         return saved.getId();
     }
 
     /**
      * 채팅방 생성 실패는 삼키지 않는다. 외부 트랜잭션이 교환·사진 확정까지 함께 롤백한다 (AC-8).
-     * 다만 NEW 방식으로 이미 확정한 이미지 객체는 저장소 쪽 변경이라 DB 롤백으로 되돌아가지 않으므로 보상 삭제한다
+     * 다만 NEW 방식으로 이미 확정한 이미지 객체는 저장소 쪽 변경이라 DB 롤백으로 되돌아가지 않으므로 보상 삭제한다.
+     * 생성에 성공하면 게시자에게 교환 요청 알림이 함께 간다 (AC-1, #222)
      */
-    private void createChatRoom(Long exchangeId, Long postId, Long requesterId, Long ownerId,
+    private void createChatRoom(Long exchangeId, Long postId, Long requesterId, Long ownerId, String productName,
                                 List<String> newItemImageKeys) {
         try {
-            chatRoomPort.create(exchangeId, postId, requesterId, ownerId);
+            chatRoomPort.createAndNotify(exchangeId, postId, requesterId, ownerId, productName);
         } catch (RuntimeException failure) {
             if (newItemImageKeys != null && !newItemImageKeys.isEmpty()) {
                 discardNewItemImages(exchangeId, newItemImageKeys, failure);

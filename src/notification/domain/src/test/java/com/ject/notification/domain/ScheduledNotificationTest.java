@@ -6,6 +6,7 @@ import com.ject.common.event.notification.NotificationType;
 import com.ject.notification.domain.domain.ScheduledNotification;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.time.Instant;
 import java.util.List;
@@ -16,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ScheduledNotificationTest {
+
+    private static final String FEATURE = "exchange-appointment-notification";
 
     private static final Instant FIRE_AT = Instant.parse("2026-12-01T06:30:00Z");
     private static final NotificationRequested.Target CHAT_ROOM =
@@ -80,5 +83,26 @@ class ScheduledNotificationTest {
 
         // when & then
         assertNull(scheduled.toRequest().target());
+    }
+
+    @Test
+    @Tag(FEATURE)
+    @Tag("AC:exchange-appointment-notification:AC-6")
+    @Tag("AC:exchange-appointment-notification:AC-10")
+    @Tag("AC:exchange-appointment-notification:AC-12")
+    @DisplayName("예약 알림은 멱등 키와 수신자별 푸시 허용 여부를 발송 요청까지 보존한다")
+    void preservesNotificationKeyAndPushEligibility() {
+        NotificationRequested request = new NotificationRequested(NotificationType.APPOINTMENT_REMINDER,
+                List.of(101L, 303L), 202L, CHAT_ROOM, Map.of("productName", "포켓몬 카드"), FIRE_AT,
+                "appointment-reminder:9", "appointment:9:reminder", List.of(303L));
+
+        List<ScheduledNotification> scheduled = ScheduledNotification.from(request);
+
+        ScheduledNotification muted = scheduled.getFirst();
+        assertEquals("appointment:9:reminder", muted.getNotificationKey());
+        assertEquals(List.of(), muted.toRequest().pushReceiverIds());
+        assertEquals("appointment:9:reminder", muted.toRequest().notificationKey());
+        ScheduledNotification enabled = scheduled.get(1);
+        assertEquals(List.of(303L), enabled.toRequest().pushReceiverIds());
     }
 }
