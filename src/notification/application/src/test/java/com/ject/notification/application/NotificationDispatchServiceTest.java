@@ -282,7 +282,7 @@ class NotificationDispatchServiceTest {
     void mutedRoomStoresListWithoutPush() {
         NotificationRequested request = new NotificationRequested(NotificationType.APPOINTMENT_PROPOSED,
                 List.of(101L, 303L), SENDER_ID, CHAT_ROOM,
-                Map.of(NotificationMessages.PRODUCT_NAME, "포켓몬 카드"), null, null,
+                Map.of(NotificationRequested.PRODUCT_NAME, "포켓몬 카드"), null, null,
                 "appointment:7:proposed", List.of(303L));
 
         dispatchService.dispatch(request);
@@ -299,7 +299,7 @@ class NotificationDispatchServiceTest {
     void duplicateNotificationKeyIsProcessedOnce() {
         NotificationRequested request = new NotificationRequested(NotificationType.APPOINTMENT_CONFIRMED,
                 List.of(101L), SENDER_ID, CHAT_ROOM,
-                Map.of(NotificationMessages.PRODUCT_NAME, "포켓몬 카드"), null, null,
+                Map.of(NotificationRequested.PRODUCT_NAME, "포켓몬 카드"), null, null,
                 "appointment:7:confirmed", List.of(101L));
 
         dispatchService.dispatch(request);
