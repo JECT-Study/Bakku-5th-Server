@@ -34,6 +34,14 @@ public interface MemberJpaRepository extends JpaRepository<MemberJpaEntity, Long
                                @Param("now") Instant now);
 
     /**
+     * 매너 지표만 더한다. 노쇼 인정 · 인정 취소에 쓴다 (F-06-1).
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update MemberJpaEntity m set m.mannerScore = m.mannerScore + :points, m.updatedAt = :now"
+            + " where m.id = :id")
+    int addMannerScore(@Param("id") Long id, @Param("points") int points, @Param("now") Instant now);
+
+    /**
      * 마지막 닉네임 변경이 changedBefore 이전(또는 없음)일 때만 바꾼다 (결정 C8).
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

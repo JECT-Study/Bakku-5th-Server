@@ -47,6 +47,12 @@ public interface MemberRepository {
     void increaseCompletedCount(Collection<Long> ids, int mannerPoints);
 
     /**
+     * 매너 지표에 points를 더한다. 노쇼 인정(-10) · 인정 취소(+10)에 쓴다 (F-06-1).
+     * 0~100으로 자르지 않고 저장해, 되돌릴 때 원래 값으로 돌아간다. 동시 변경은 DB에서 직접 더해 막는다 (결정 C8).
+     */
+    void addMannerScore(Long id, int points);
+
+    /**
      * 마지막 닉네임 변경이 changedBefore 이전(또는 없음)일 때만 바꾼다. 동시에 바꿔도 한 번만 반영된다 (결정 C8).
      *
      * @return 바꿨으면 true, 그사이 다른 요청이 먼저 바꿔 조건이 안 맞으면 false

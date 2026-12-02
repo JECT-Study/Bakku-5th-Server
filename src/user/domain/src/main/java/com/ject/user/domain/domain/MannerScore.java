@@ -11,6 +11,8 @@ public record MannerScore(int value) {
     public static final int START = 50;
     /** [교환했어요] 답으로 완료된 교환 1건 (이번 출시) */
     public static final int EXCHANGE_COMPLETED_POINTS = 2;
+    /** 운영자가 인정한 노쇼 1건 (F-06-1, F-04-2) */
+    public static final int NO_SHOW_POINTS = -10;
 
     private static final int MIN = 0;
     private static final int MAX = 100;
