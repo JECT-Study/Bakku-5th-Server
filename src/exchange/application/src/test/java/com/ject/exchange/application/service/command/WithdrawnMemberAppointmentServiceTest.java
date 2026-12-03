@@ -158,7 +158,9 @@ class WithdrawnMemberAppointmentServiceTest {
                         new ChatRoomNotificationSetting.ParticipantNotificationSetting(
                                 OTHER_MEMBER_ID, true))));
         AppointmentNotificationEventListener listener = new AppointmentNotificationEventListener(
-                appointmentRepository, exchangeRepository, postPort, chatRoomPort, publishedEvents::add);
+                appointmentRepository, exchangeRepository, postPort, chatRoomPort, publishedEvents::add,
+                new com.ject.common.core.time.ServiceTime(java.time.Clock.fixed(WITHDRAWN_AT,
+                        java.time.ZoneId.of("Asia/Seoul"))));
 
         listener.onCanceledByMemberWithdrawal(event);
 

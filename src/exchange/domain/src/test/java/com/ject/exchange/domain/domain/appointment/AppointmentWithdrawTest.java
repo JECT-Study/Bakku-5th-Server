@@ -143,9 +143,7 @@ class AppointmentWithdrawTest {
     void withdraw_pastOldExpiry_withdraws() {
         Appointment proposal = proposal(AppointmentStatus.PROPOSED, scheduled(SCHEDULED_AT), NOW.minus(Duration.ofHours(1)));
 
-        Appointment result = proposal.withdraw(REQUESTER_ID, NOW);
-
-        assertEquals(AppointmentStatus.WITHDRAWN, result.getStatus());
+        assertError(ExchangeErrorCode.PROPOSAL_NOT_ACTIVE, () -> proposal.withdraw(REQUESTER_ID, NOW));
     }
 
     @Test
@@ -154,7 +152,7 @@ class AppointmentWithdrawTest {
         Appointment proposal = proposal(AppointmentStatus.PROPOSED, new AppointmentTime(AppointmentTimeType.NOW, null),
                 NOW.minus(Duration.ofMinutes(1)));
 
-        assertEquals(AppointmentStatus.WITHDRAWN, proposal.withdraw(REQUESTER_ID, NOW).getStatus());
+        assertError(ExchangeErrorCode.PROPOSAL_NOT_ACTIVE, () -> proposal.withdraw(REQUESTER_ID, NOW));
     }
 
     @Test

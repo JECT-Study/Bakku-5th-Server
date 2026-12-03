@@ -49,7 +49,7 @@ class AppointmentTest {
         assertEquals(TOMORROW_15, appointment.getTime().scheduledAt());
         assertEquals(PLACE, appointment.getPlace());
         assertEquals(List.of(31L), appointment.getItemIds().values());
-        assertNull(appointment.getExpiresAt());
+        assertEquals(NOW.plus(Duration.ofHours(24)), appointment.getExpiresAt());
         assertEquals(30, appointment.getProposerReminderOffsetMinutes());
         assertNull(appointment.getReceiverReminderOffsetMinutes());
         assertNull(appointment.getConfirmedAt());
@@ -63,7 +63,7 @@ class AppointmentTest {
         Appointment appointment = Appointment.propose(EXCHANGE_ID, REQUESTER_ID, OWNER_ID,
                 scheduled(oneHourLater), PLACE, itemIds(), NOW);
 
-        assertNull(appointment.getExpiresAt());
+        assertEquals(oneHourLater, appointment.getExpiresAt());
         assertEquals(30, appointment.getProposerReminderOffsetMinutes());
     }
 
@@ -87,7 +87,7 @@ class AppointmentTest {
         assertEquals(AppointmentStatus.PROPOSED, appointment.getStatus());
         assertEquals(AppointmentTimeType.NOW, appointment.getTime().type());
         assertNull(appointment.getTime().scheduledAt());
-        assertNull(appointment.getExpiresAt());
+        assertEquals(NOW.plus(Duration.ofHours(24)), appointment.getExpiresAt());
         assertNull(appointment.getProposerReminderOffsetMinutes());
         assertNull(appointment.getReceiverReminderOffsetMinutes());
     }
@@ -115,7 +115,7 @@ class AppointmentTest {
     void isInProgressAt_pastOldExpiryProposed_isTrue() {
         Appointment appointment = stored(AppointmentStatus.PROPOSED, NOW.minus(Duration.ofHours(1)));
 
-        assertTrue(appointment.isInProgressAt(NOW));
+        assertFalse(appointment.isInProgressAt(NOW));
     }
 
     @Test
@@ -123,7 +123,7 @@ class AppointmentTest {
     void isInProgressAt_oldExpiryNow_isTrue() {
         Appointment appointment = stored(AppointmentStatus.PROPOSED, NOW);
 
-        assertTrue(appointment.isInProgressAt(NOW));
+        assertFalse(appointment.isInProgressAt(NOW));
     }
 
     @Test
@@ -156,8 +156,8 @@ class AppointmentTest {
     @Test
     @DisplayName("옛 만료 시각이 지났거나 지금과 같은 PROPOSED도 대기 중 제안이다")
     void isPendingProposalAt_pastOldExpiryProposed_isTrue() {
-        assertTrue(stored(AppointmentStatus.PROPOSED, NOW).isPendingProposalAt(NOW));
-        assertTrue(stored(AppointmentStatus.PROPOSED, NOW.minus(Duration.ofHours(1))).isPendingProposalAt(NOW));
+        assertFalse(stored(AppointmentStatus.PROPOSED, NOW).isPendingProposalAt(NOW));
+        assertFalse(stored(AppointmentStatus.PROPOSED, NOW.minus(Duration.ofHours(1))).isPendingProposalAt(NOW));
     }
 
     @Test

@@ -7,6 +7,7 @@ import com.ject.common.event.notification.NotificationType;
 import com.ject.exchange.application.dto.dto.ChatRoomNotificationSetting;
 import com.ject.exchange.application.dto.dto.PostInfo;
 import com.ject.exchange.application.event.AppointmentNotificationEventListener;
+import com.ject.exchange.application.event.AppointmentProposalExpired;
 import com.ject.exchange.application.event.AppointmentScheduleKeys;
 import com.ject.exchange.domain.domain.appointment.Appointment;
 import com.ject.exchange.domain.domain.appointment.AppointmentStatus;
@@ -62,7 +63,9 @@ class AppointmentAutoCompletionNotificationTest {
                 new ChatRoomNotificationSetting.ParticipantNotificationSetting(PROPOSER_ID, true),
                 new ChatRoomNotificationSetting.ParticipantNotificationSetting(RECEIVER_ID, false))));
         listener = new AppointmentNotificationEventListener(appointmentRepository, exchangeRepository, postPort,
-                chatRoomPort, publishedEvents::add);
+                chatRoomPort, publishedEvents::add,
+                new com.ject.common.core.time.ServiceTime(java.time.Clock.fixed(CONFIRMED_AT,
+                        java.time.ZoneId.of("Asia/Seoul"))));
     }
 
     @Test
@@ -115,6 +118,31 @@ class AppointmentAutoCompletionNotificationTest {
                 List.of(PROPOSER_ID, RECEIVER_ID), false));
 
         assertTrue(notifications().stream().noneMatch(request -> request.type() == NotificationType.AUTO_COMPLETED));
+    }
+
+    @Test
+    @DisplayName("제안 만료 커밋 뒤 양쪽에 APPOINTMENT_PROPOSAL_EXPIRED를 한 번씩 요청한다")
+    void onProposalExpired_notifiesBoth() {
+        appointmentRepository.preload(appointment(AppointmentStatus.EXPIRED, CONFIRMED_AT));
+
+        listener.onProposalExpired(new AppointmentProposalExpired(APPOINTMENT_ID, EXCHANGE_ID, CONFIRMED_AT));
+
+        List<NotificationRequested> expired = notifications().stream()
+                .filter(request -> request.type() == NotificationType.APPOINTMENT_PROPOSAL_EXPIRED)
+                .toList();
+        assertEquals(2, expired.size());
+        assertEquals(List.of(PROPOSER_ID, RECEIVER_ID), expired.stream()
+                .flatMap(request -> request.receiverIds().stream()).sorted().toList());
+        assertTrue(expired.stream().allMatch(request ->
+                ("appointment:" + APPOINTMENT_ID + ":proposal_expired").equals(request.notificationKey())));
+        NotificationRequested proposer = expired.stream()
+                .filter(request -> request.receiverIds().contains(PROPOSER_ID)).findFirst().orElseThrow();
+        NotificationRequested receiver = expired.stream()
+                .filter(request -> request.receiverIds().contains(RECEIVER_ID)).findFirst().orElseThrow();
+        assertEquals(RECEIVER_ID, proposer.senderId());
+        assertEquals(PROPOSER_ID, receiver.senderId());
+        assertEquals(List.of(PROPOSER_ID), proposer.pushReceiverIds());
+        assertTrue(receiver.pushReceiverIds().isEmpty());
     }
 
     private void assertScheduledForBoth(List<NotificationRequested> requests, NotificationType type,

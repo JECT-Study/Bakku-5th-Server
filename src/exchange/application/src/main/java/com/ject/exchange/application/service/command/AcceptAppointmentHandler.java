@@ -63,7 +63,7 @@ public class AcceptAppointmentHandler implements CommandHandler<AcceptAppointmen
         validateSourcePostsAvailable(exchange.getId(), sourcePostIds);
 
         List<Appointment> autoRejected = appointmentRepository
-                .findPendingProposalsInvolving(postIds, exchange.getId()).stream()
+                .findPendingProposalsInvolving(postIds, exchange.getId(), now).stream()
                 .map(Appointment::autoReject)
                 .toList();
         // 예약중 요청이 실패하면 확정 · 자동 거절도 남지 않아야 하므로 저장보다 먼저 요청한다 (E-04-1 "한 번에 처리")

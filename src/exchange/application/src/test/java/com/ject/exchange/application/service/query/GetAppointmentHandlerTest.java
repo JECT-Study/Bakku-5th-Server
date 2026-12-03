@@ -221,7 +221,7 @@ class GetAppointmentHandlerTest {
 
         AppointmentResult result = handler.handle(new GetAppointmentQuery(APPOINTMENT_ID, REQUESTER_ID));
 
-        assertTrue(result.otherActiveProposalsOnPost());
+        assertFalse(result.otherActiveProposalsOnPost());
     }
 
     @ParameterizedTest

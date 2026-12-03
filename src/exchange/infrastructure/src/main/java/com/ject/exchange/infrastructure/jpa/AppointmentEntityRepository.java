@@ -18,7 +18,7 @@ public interface AppointmentEntityRepository extends JpaRepository<AppointmentEn
 
     List<AppointmentEntity> findByExchangeIdOrderById(Long exchangeId);
 
-    // 출시 후 검토 (E-10-1, #117): 자동 만료 조건 "and a.expiresAt > :now"를 뺐다
+    // 약속 제안 자동 만료(E-10-1, #261): 스케줄러가 아직 처리하지 않은 PROPOSED도 만료 시각 이상이면 제외한다 (AC-7, AC-10, B-1)
     @Query("""
             select count(a) > 0
             from AppointmentEntity a, ExchangeEntity e
@@ -26,10 +26,12 @@ public interface AppointmentEntityRepository extends JpaRepository<AppointmentEn
               and e.postId = :postId
               and e.id <> :excludedExchangeId
               and a.status = :status
+              and a.expiresAt > :now
             """)
     boolean existsByPostAndStatus(@Param("postId") Long postId,
                                   @Param("excludedExchangeId") Long excludedExchangeId,
-                                  @Param("status") AppointmentStatus status);
+                                  @Param("status") AppointmentStatus status,
+                                  @Param("now") Instant now);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from AppointmentEntity a where a.id = :id")
@@ -78,20 +80,22 @@ public interface AppointmentEntityRepository extends JpaRepository<AppointmentEn
                                             @Param("status") AppointmentStatus status,
                                             @Param("excludedExchangeId") Long excludedExchangeId);
 
-    // 출시 후 검토 (E-10-1, #117): 자동 만료 조건 "and a.expiresAt > :now"를 뺐다
+    // 약속 제안 자동 만료(E-10-1, #261): 스케줄러가 아직 처리하지 않은 PROPOSED도 만료 시각 이상이면 제외한다 (AC-7, AC-10, B-1)
     @Query("""
             select distinct a.id
             from AppointmentEntity a, ExchangeEntity e
             where a.exchangeId = e.id
               and e.id <> :excludedExchangeId
               and a.status = :status
+              and a.expiresAt > :now
               and e.postId in :postIds
             """)
     List<Long> findIdsByExchangePostAndStatus(@Param("postIds") Collection<Long> postIds,
                                               @Param("excludedExchangeId") Long excludedExchangeId,
-                                              @Param("status") AppointmentStatus status);
+                                              @Param("status") AppointmentStatus status,
+                                              @Param("now") Instant now);
 
-    // 출시 후 검토 (E-10-1, #117): 자동 만료 조건 "and a.expiresAt > :now"를 뺐다
+    // 약속 제안 자동 만료(E-10-1, #261): 스케줄러가 아직 처리하지 않은 PROPOSED도 만료 시각 이상이면 제외한다 (AC-7, AC-10, B-1)
     @Query("""
             select distinct a.id
             from AppointmentEntity a, AppointmentItemEntity ai, OfferedItemEntity o
@@ -99,11 +103,13 @@ public interface AppointmentEntityRepository extends JpaRepository<AppointmentEn
               and ai.offeredItemId = o.id
               and a.exchangeId <> :excludedExchangeId
               and a.status = :status
+              and a.expiresAt > :now
               and o.sourcePostId in :postIds
             """)
     List<Long> findIdsByChosenSourcePostAndStatus(@Param("postIds") Collection<Long> postIds,
                                                   @Param("excludedExchangeId") Long excludedExchangeId,
-                                                  @Param("status") AppointmentStatus status);
+                                                  @Param("status") AppointmentStatus status,
+                                                  @Param("now") Instant now);
 
     @Query("""
             select count(a)
@@ -170,4 +176,15 @@ public interface AppointmentEntityRepository extends JpaRepository<AppointmentEn
             """)
     List<Long> findAutoCompletionCandidateIds(@Param("status") AppointmentStatus status,
                                               @Param("deadline") Instant deadline, Pageable pageable);
+
+    // 약속 제안 자동 만료 후보(E-10-1, #261): 상태와 만료 시각 경계만 보는 스칼라 조회로 잠금 전에 쓴다 (AC-3)
+    @Query("""
+            select a.id
+            from AppointmentEntity a
+            where a.status = :status
+              and a.expiresAt <= :now
+            order by a.id
+            """)
+    List<Long> findProposalExpirationCandidateIds(@Param("status") AppointmentStatus status,
+                                                   @Param("now") Instant now, Pageable pageable);
 }

@@ -212,11 +212,11 @@ class ChatRoomLeaveCommandServiceTest {
                     .map(Appointment::getId)
                     .findFirst();
         }
-        @Override public boolean existsPendingProposalOnPost(Long postId, Long excludedExchangeId) { return false; }
+        @Override public boolean existsPendingProposalOnPost(Long postId, Long excludedExchangeId, Instant now) { return false; }
         @Override public Optional<Appointment> findByIdForUpdate(Long id) { return findById(id); }
         @Override public List<Long> findPostIdsOf(Long appointmentId) { return appointments.containsKey(appointmentId) ? List.of(POST_ID) : List.of(); }
         @Override public Set<Long> findPostIdsBoundBy(Collection<Long> postIds, AppointmentStatus status, Long excludedExchangeId) { return Set.of(); }
-        @Override public List<Appointment> findPendingProposalsInvolving(Collection<Long> postIds, Long excludedExchangeId) { return List.of(); }
+        @Override public List<Appointment> findPendingProposalsInvolving(Collection<Long> postIds, Long excludedExchangeId, Instant now) { return List.of(); }
         @Override public int countConfirmedByMemberId(Long memberId) { return 0; }
         @Override public List<Long> findIdsByMemberIdAndStatuses(Long memberId, Collection<AppointmentStatus> statuses) { return List.of(); }
         @Override public List<Long> findIdsByPostIdAndStatuses(Long postId, Collection<AppointmentStatus> statuses) { return List.of(); }
