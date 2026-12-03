@@ -40,11 +40,11 @@ class AppointmentResponseTest {
     }
 
     @Test
-    @DisplayName("약속 상태 응답 값에 EXPIRED가 없다")
-    void status_hasNoExpired() {
+    @DisplayName("약속 상태 응답 값에 EXPIRED가 포함된다")
+    void status_hasExpired() {
         List<String> names = Arrays.stream(AppointmentStatus.values()).map(Enum::name).toList();
 
-        assertEquals(List.of("PROPOSED", "REJECTED", "WITHDRAWN", "AUTO_REJECTED", "CONFIRMED", "COMPLETED",
+        assertEquals(List.of("PROPOSED", "REJECTED", "WITHDRAWN", "EXPIRED", "AUTO_REJECTED", "CONFIRMED", "COMPLETED",
                 "NOT_MET", "CANCELED"), names);
     }
 

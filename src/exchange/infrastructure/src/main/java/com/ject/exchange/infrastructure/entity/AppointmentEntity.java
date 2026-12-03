@@ -57,7 +57,7 @@ public class AppointmentEntity extends BaseEntity {
     @Column(name = "place_lng", nullable = false)
     private Double placeLng;
 
-    // 자동 만료가 출시 후로 밀려 새 제안은 비워 둔다 (E-10-1, #117)
+    // 제안 자동 만료 시각. migration 전 null 복원 데이터와의 호환은 도메인(Appointment)이 처리한다 (E-10-1, B-2, #261)
     @Column(name = "expires_at")
     private Instant expiresAt;
 

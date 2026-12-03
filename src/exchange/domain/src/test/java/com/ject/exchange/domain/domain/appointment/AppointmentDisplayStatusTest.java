@@ -34,7 +34,7 @@ class AppointmentDisplayStatusTest {
     void displayStatusAt_proposedAtOldExpiry_returnsProposed() {
         Appointment appointment = appointment(AppointmentStatus.PROPOSED, NOW);
 
-        assertEquals(AppointmentStatus.PROPOSED, appointment.displayStatusAt(NOW));
+        assertEquals(AppointmentStatus.EXPIRED, appointment.displayStatusAt(NOW));
     }
 
     @Test
@@ -42,7 +42,7 @@ class AppointmentDisplayStatusTest {
     void displayStatusAt_proposedAfterOldExpiry_returnsProposed() {
         Appointment appointment = appointment(AppointmentStatus.PROPOSED, NOW.minus(Duration.ofHours(1)));
 
-        assertEquals(AppointmentStatus.PROPOSED, appointment.displayStatusAt(NOW));
+        assertEquals(AppointmentStatus.EXPIRED, appointment.displayStatusAt(NOW));
         assertEquals(AppointmentStatus.PROPOSED, appointment.getStatus());
     }
 

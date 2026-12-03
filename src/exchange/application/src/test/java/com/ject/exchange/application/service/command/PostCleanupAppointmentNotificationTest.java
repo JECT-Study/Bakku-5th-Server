@@ -54,7 +54,9 @@ class PostCleanupAppointmentNotificationTest {
                         new ChatRoomNotificationSetting.ParticipantNotificationSetting(RECEIVER_ID, true))));
         List<Object> published = new ArrayList<>();
         AppointmentNotificationEventListener listener = new AppointmentNotificationEventListener(
-                appointmentRepository, exchangeRepository, postPort, chatRoomPort, published::add);
+                appointmentRepository, exchangeRepository, postPort, chatRoomPort, published::add,
+                new com.ject.common.core.time.ServiceTime(java.time.Clock.fixed(OCCURRED_AT,
+                        java.time.ZoneId.of("Asia/Seoul"))));
 
         listener.onCanceled(new AppointmentCanceled(APPOINTMENT_ID, EXCHANGE_ID, List.of(POST_ID),
                 AppointmentCancellationSource.POST_CLEANUP, OCCURRED_AT));

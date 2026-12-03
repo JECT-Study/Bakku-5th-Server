@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.time.Instant;
 
 /** 확정 약속 수 조회 계약 테스트용 저장소. 저장된 약속의 참여자와 현재 상태로 직접 집계한다. */
 class FakeAppointmentRepository implements AppointmentRepository {
@@ -56,7 +57,7 @@ class FakeAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
-    public boolean existsPendingProposalOnPost(Long postId, Long excludedExchangeId) {
+    public boolean existsPendingProposalOnPost(Long postId, Long excludedExchangeId, Instant now) {
         throw new UnsupportedOperationException("조회 계약은 진행 중 제안을 판정하지 않는다");
     }
 
@@ -76,7 +77,8 @@ class FakeAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
-    public List<Appointment> findPendingProposalsInvolving(Collection<Long> postIds, Long excludedExchangeId) {
+    public List<Appointment> findPendingProposalsInvolving(Collection<Long> postIds, Long excludedExchangeId,
+                                                            Instant now) {
         throw new UnsupportedOperationException("조회 계약은 진행 중 제안을 조회하지 않는다");
     }
 

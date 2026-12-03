@@ -1,5 +1,6 @@
 package com.ject.exchange.application.event;
 
+import com.ject.common.core.time.ServiceTime;
 import com.ject.common.event.exchange.AppointmentCanceled;
 import com.ject.common.event.exchange.AppointmentCanceledByMemberWithdrawal;
 import com.ject.common.event.exchange.AppointmentCancellationSource;
@@ -61,6 +62,7 @@ public class AppointmentNotificationEventListener {
     private final PostPort postPort;
     private final ChatRoomPort chatRoomPort;
     private final ApplicationEventPublisher eventPublisher;
+    private final ServiceTime serviceTime;
 
     @TransactionalEventListener
     public void onProposed(AppointmentProposed event) {
@@ -126,6 +128,30 @@ public class AppointmentNotificationEventListener {
         }
     }
 
+    /**
+     * 제안 만료 커밋 뒤 양쪽에 각각 APPOINTMENT_PROPOSAL_EXPIRED를 요청한다. 상대 회원이 sender다 (AC-8, E-10-1, #261)
+     */
+    @TransactionalEventListener
+    public void onProposalExpired(AppointmentProposalExpired event) {
+        try {
+            Appointment appointment = appointmentRepository.findById(event.appointmentId()).orElse(null);
+            if (appointment == null) {
+                log.error("제안 만료 알림 발행 실패: 약속을 찾을 수 없음. appointmentId={}", event.appointmentId());
+                return;
+            }
+            RoomContext room = roomContextOf(event.exchangeId());
+            if (room == null) {
+                return;
+            }
+            notify(NotificationType.APPOINTMENT_PROPOSAL_EXPIRED, appointment.getProposerUserId(),
+                    appointment.getReceiverUserId(), room, key(event.appointmentId(), "proposal_expired"));
+            notify(NotificationType.APPOINTMENT_PROPOSAL_EXPIRED, appointment.getReceiverUserId(),
+                    appointment.getProposerUserId(), room, key(event.appointmentId(), "proposal_expired"));
+        } catch (RuntimeException e) {
+            log.error("약속 제안 만료 알림 발행 실패. appointmentId={}", event.appointmentId(), e);
+        }
+    }
+
     @TransactionalEventListener
     public void onCanceled(AppointmentCanceled event) {
         try {
@@ -149,7 +175,7 @@ public class AppointmentNotificationEventListener {
             } else {
                 notifyCanceledCounterpart(appointment, cancelerId, event.exchangeId(), event.appointmentId());
             }
-            notifyReopened(event.relatedPostIds(), event.exchangeId());
+            notifyReopened(event.relatedPostIds(), event.exchangeId(), event.occurredAt());
         } catch (RuntimeException e) {
             log.error("약속 취소 알림 발행 실패. appointmentId={}", event.appointmentId(), e);
         }
@@ -166,7 +192,8 @@ public class AppointmentNotificationEventListener {
             }
             notifyCanceledCounterpart(appointment, event.withdrawnMemberId(), appointment.getExchangeId(),
                     event.appointmentId());
-            notifyReopened(event.postIds(), appointment.getExchangeId());
+            // 탈퇴 이벤트는 occurredAt이 없어 같은 유스케이스 기준 시각이 없으므로 리스너의 now를 쓴다 (B-1, #261)
+            notifyReopened(event.postIds(), appointment.getExchangeId(), serviceTime.now());
         } catch (RuntimeException e) {
             log.error("탈퇴로 인한 약속 취소 알림 발행 실패. appointmentId={}", event.appointmentId(), e);
         }
@@ -236,11 +263,12 @@ public class AppointmentNotificationEventListener {
 
     /**
      * 같은 글(또는 첨부 글)에 걸려 있던 다른 방의 수락 대기 제안자들에게, 다시 약속을 잡을 수 있게 됐다고 알린다.
-     * 방마다 상대(게시자)가 보낸이고, 중복 없이 방 하나당 한 번만 보낸다 (AC-4 "게시자는 중복 없이 1건")
+     * 방마다 상대(게시자)가 보낸이고, 중복 없이 방 하나당 한 번만 보낸다 (AC-4 "게시자는 중복 없이 1건").
+     * 만료된 제안은 재오픈 알림 대상이 아니다 (AC-7, B-1, E-10-1, #261)
      */
-    private void notifyReopened(List<Long> relatedPostIds, Long excludedExchangeId) {
+    private void notifyReopened(List<Long> relatedPostIds, Long excludedExchangeId, Instant now) {
         List<Appointment> pending = appointmentRepository.findPendingProposalsInvolving(relatedPostIds,
-                excludedExchangeId);
+                excludedExchangeId, now);
         for (Appointment proposal : pending) {
             RoomContext room = roomContextOf(proposal.getExchangeId());
             if (room == null) {

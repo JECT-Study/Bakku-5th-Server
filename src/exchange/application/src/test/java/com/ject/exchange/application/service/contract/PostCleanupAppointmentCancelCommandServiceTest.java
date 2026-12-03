@@ -185,11 +185,11 @@ class PostCleanupAppointmentCancelCommandServiceTest {
         @Override public Appointment save(Appointment appointment) { saveCount++; store.put(appointment.getId(), appointment); return appointment; }
         @Override public Optional<Appointment> findById(Long id) { return Optional.ofNullable(store.get(id)); }
         @Override public List<Appointment> findAllByExchangeId(Long exchangeId) { return List.of(); }
-        @Override public boolean existsPendingProposalOnPost(Long postId, Long excludedExchangeId) { return false; }
+        @Override public boolean existsPendingProposalOnPost(Long postId, Long excludedExchangeId, Instant now) { return false; }
         @Override public Optional<Appointment> findByIdForUpdate(Long id) { lockedLookupCount++; return findById(id); }
         @Override public List<Long> findPostIdsOf(Long appointmentId) { return postIds.getOrDefault(appointmentId, List.of()); }
         @Override public Set<Long> findPostIdsBoundBy(Collection<Long> postIds, AppointmentStatus status, Long excludedExchangeId) { return Set.of(); }
-        @Override public List<Appointment> findPendingProposalsInvolving(Collection<Long> postIds, Long excludedExchangeId) { return List.of(); }
+        @Override public List<Appointment> findPendingProposalsInvolving(Collection<Long> postIds, Long excludedExchangeId, Instant now) { return List.of(); }
         @Override public int countConfirmedByMemberId(Long memberId) { return 0; }
         @Override public List<Long> findIdsByMemberIdAndStatuses(Long memberId, Collection<AppointmentStatus> statuses) { return List.of(); }
         @Override public Optional<Long> findConfirmedIdByExchangeId(Long exchangeId) { return Optional.empty(); }

@@ -346,10 +346,8 @@ class RejectAppointmentHandlerTest {
         exchangeRepository.preload(defaultExchange(ExchangeStatus.ACTIVE));
         appointmentRepository.preload(scheduledProposal(NOW.minus(Duration.ofHours(1)), NOW.plus(Duration.ofDays(3))));
 
-        Long id = handler.handle(command(APPOINTMENT_ID, OWNER_ID));
-
-        assertEquals(APPOINTMENT_ID, id);
-        assertEquals(AppointmentStatus.REJECTED, stored(APPOINTMENT_ID).getStatus());
+        assertRejected(ExchangeErrorCode.PROPOSAL_NOT_ACTIVE,
+                () -> handler.handle(command(APPOINTMENT_ID, OWNER_ID)));
     }
 
     @Test
@@ -358,9 +356,8 @@ class RejectAppointmentHandlerTest {
         exchangeRepository.preload(defaultExchange(ExchangeStatus.ACTIVE));
         appointmentRepository.preload(scheduledProposal(NOW, NOW.plus(Duration.ofHours(1))));
 
-        handler.handle(command(APPOINTMENT_ID, OWNER_ID));
-
-        assertEquals(AppointmentStatus.REJECTED, stored(APPOINTMENT_ID).getStatus());
+        assertRejected(ExchangeErrorCode.PROPOSAL_NOT_ACTIVE,
+                () -> handler.handle(command(APPOINTMENT_ID, OWNER_ID)));
     }
 
     @Test
@@ -370,9 +367,8 @@ class RejectAppointmentHandlerTest {
         Instant oneHourAgo = NOW.minus(Duration.ofHours(1));
         appointmentRepository.preload(scheduledProposal(oneHourAgo, oneHourAgo));
 
-        handler.handle(command(APPOINTMENT_ID, OWNER_ID));
-
-        assertEquals(AppointmentStatus.REJECTED, stored(APPOINTMENT_ID).getStatus());
+        assertRejected(ExchangeErrorCode.PROPOSAL_NOT_ACTIVE,
+                () -> handler.handle(command(APPOINTMENT_ID, OWNER_ID)));
     }
 
     @Test
@@ -381,9 +377,8 @@ class RejectAppointmentHandlerTest {
         exchangeRepository.preload(defaultExchange(ExchangeStatus.ACTIVE));
         appointmentRepository.preload(scheduledProposal(NOW, NOW));
 
-        handler.handle(command(APPOINTMENT_ID, OWNER_ID));
-
-        assertEquals(AppointmentStatus.REJECTED, stored(APPOINTMENT_ID).getStatus());
+        assertRejected(ExchangeErrorCode.PROPOSAL_NOT_ACTIVE,
+                () -> handler.handle(command(APPOINTMENT_ID, OWNER_ID)));
     }
 
     @Test
@@ -394,9 +389,8 @@ class RejectAppointmentHandlerTest {
                 AppointmentStatus.PROPOSED, new AppointmentTime(AppointmentTimeType.NOW, null),
                 NOW.minus(Duration.ofHours(1)), List.of(ITEM_31)));
 
-        handler.handle(command(APPOINTMENT_ID, OWNER_ID));
-
-        assertEquals(AppointmentStatus.REJECTED, stored(APPOINTMENT_ID).getStatus());
+        assertRejected(ExchangeErrorCode.PROPOSAL_NOT_ACTIVE,
+                () -> handler.handle(command(APPOINTMENT_ID, OWNER_ID)));
     }
 
     // ---- 종료된 교환 (AC-10) ----
