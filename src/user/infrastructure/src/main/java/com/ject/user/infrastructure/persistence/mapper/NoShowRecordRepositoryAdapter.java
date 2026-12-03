@@ -8,6 +8,7 @@ import com.ject.user.infrastructure.persistence.repository.NoShowRecordJpaReposi
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -55,6 +56,13 @@ public class NoShowRecordRepositoryAdapter implements NoShowRecordRepository {
     public Optional<NoShowRecord> findActive(Long memberId, Long noShowId) {
         return noShowRecordJpaRepository.findByIdAndMemberIdAndCanceledAtIsNull(noShowId, memberId)
                 .map(NoShowRecordRepositoryAdapter::toDomain);
+    }
+
+    @Override
+    public List<NoShowRecord> findAllByMemberId(Long memberId) {
+        return noShowRecordJpaRepository.findByMemberIdOrderByConfirmedAtDescIdDesc(memberId).stream()
+                .map(NoShowRecordRepositoryAdapter::toDomain)
+                .toList();
     }
 
     @Override

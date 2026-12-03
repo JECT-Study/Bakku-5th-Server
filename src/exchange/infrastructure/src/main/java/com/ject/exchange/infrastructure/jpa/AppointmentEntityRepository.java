@@ -1,6 +1,7 @@
 package com.ject.exchange.infrastructure.jpa;
 
 import com.ject.exchange.domain.domain.appointment.AppointmentStatus;
+import com.ject.exchange.domain.domain.appointment.NoShowAppointment;
 import com.ject.exchange.infrastructure.entity.AppointmentEntity;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
@@ -187,4 +188,36 @@ public interface AppointmentEntityRepository extends JpaRepository<AppointmentEn
             """)
     List<Long> findProposalExpirationCandidateIds(@Param("status") AppointmentStatus status,
                                                    @Param("now") Instant now, Pageable pageable);
+
+    /**
+     * 회원이 노쇼로 지목된 약속 (MB-8). 상대가 [교환하지 못했어요]에서 노쇼를 고른 답만 본다.
+     * 지목한 쪽을 상대로 내려 주고, 같은 약속에 답이 여러 개 있어도 노쇼 답 하나당 한 줄이다.
+     */
+    @Query("""
+            select new com.ject.exchange.domain.domain.appointment.NoShowAppointment(
+                a.id, c.userId, a.scheduledAt, a.placeName, c.answeredAt)
+            from AppointmentConfirmationEntity c
+            join c.appointment a
+            where c.notMetReason = com.ject.exchange.domain.domain.appointment.NotMetReason.NO_SHOW
+              and c.userId <> :memberId
+              and (a.proposerUserId = :memberId or a.receiverUserId = :memberId)
+            order by a.scheduledAt desc nulls last, a.id desc
+            """)
+    List<NoShowAppointment> findNoShowReportedAgainst(@Param("memberId") Long memberId);
+
+    /**
+     * 회원이 참여한 약속 중 주어진 id의 약속 (MB-8). 노쇼 지목 기록이 없어도 약속 정보를 채운다.
+     */
+    @Query("""
+            select new com.ject.exchange.domain.domain.appointment.NoShowAppointment(
+                a.id,
+                case when a.proposerUserId = :memberId then a.receiverUserId else a.proposerUserId end,
+                a.scheduledAt, a.placeName, null)
+            from AppointmentEntity a
+            where a.id in :appointmentIds
+              and (a.proposerUserId = :memberId or a.receiverUserId = :memberId)
+            order by a.scheduledAt desc nulls last, a.id desc
+            """)
+    List<NoShowAppointment> findNoShowAppointmentsByIds(@Param("memberId") Long memberId,
+                                                        @Param("appointmentIds") Collection<Long> appointmentIds);
 }
