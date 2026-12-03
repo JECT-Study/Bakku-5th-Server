@@ -9,11 +9,14 @@ import com.ject.user.api.ratelimit.RateLimitInterceptor;
 import com.ject.user.application.dto.MarketingConsent;
 import com.ject.user.application.dto.MemberProfile;
 import com.ject.user.application.dto.MyInfo;
+import com.ject.user.application.dto.MyNoShows;
+import com.ject.user.application.dto.NoShowSummary;
 import com.ject.user.application.dto.NicknameChange;
 import com.ject.user.application.dto.NicknameAvailability;
 import com.ject.user.application.service.MemberProfileService;
 import com.ject.user.application.service.MemberService;
 import com.ject.user.application.service.NicknameService;
+import com.ject.user.application.service.NoShowQueryService;
 import com.ject.user.application.service.WithdrawalNoticeService;
 import com.ject.user.application.service.WithdrawalService;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,17 +53,19 @@ class MemberControllerTest {
 
     private MockMvc mockMvc;
     private StubWithdrawalService withdrawalService;
+    private StubNoShowQueryService noShowQueryService;
 
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2026-11-14T03:00:00Z"), ZoneId.of("Asia/Seoul"));
         ServiceTime serviceTime = new ServiceTime(clock);
         withdrawalService = new StubWithdrawalService();
+        noShowQueryService = new StubNoShowQueryService();
         mockMvc = MockMvcBuilders.standaloneSetup(
                         new MemberController(new StubNicknameService(), new StubMemberService(),
                                 new StubMemberProfileService(), withdrawalService,
                                 new WithdrawalNoticeService(memberId -> memberId == 7L ? 2 : 0),
-                                serviceTime))
+                                noShowQueryService, serviceTime))
                 .setControllerAdvice(new UserExceptionHandler())
                 .setCustomArgumentResolvers(new LoginMemberArgumentResolver())
                 .addMappedInterceptors(new String[]{"/api/v1/members/nickname-availability"},
@@ -143,7 +148,8 @@ class MemberControllerTest {
                 .andExpect(jsonPath("$.data", hasEntry(equalTo("nicknameChangeableAt"), nullValue())))
                 .andExpect(jsonPath("$.data.mannerScore").value(50))
                 .andExpect(jsonPath("$.data.mannerTier").value("GOODS_HUNTER"))
-                .andExpect(jsonPath("$.data", hasEntry(equalTo("noShow"), nullValue())))
+                .andExpect(jsonPath("$.data.noShow.confirmedCount").value(1))
+                .andExpect(jsonPath("$.data.noShow.pendingCount").value(2))
                 .andExpect(jsonPath("$.data.warningCount").value(2))
                 .andExpect(jsonPath("$.data.restrictedUntil").value("2026-12-09T00:00:00+09:00"));
     }
@@ -253,12 +259,54 @@ class MemberControllerTest {
     }
 
     @Test
-    @DisplayName("MB-8 노쇼 기록을 커서 형식으로 반환한다")
+    @DisplayName("MB-8 내 노쇼 기록을 처리 상태와 함께 주고, 다음 커서를 내려 준다")
     void getNoShows() throws Exception {
-        mockMvc.perform(get("/api/v1/members/me/no-shows"))
+        // given
+        noShowQueryService.noShows = new MyNoShows(List.of(
+                new MyNoShows.MyNoShow(null, 414L, Instant.parse("2026-12-01T06:00:00Z"), "홍대입구역 9번 출구",
+                        "하치와레러버", "PENDING"),
+                new MyNoShows.MyNoShow(7L, 412L, null, "서울역 3번 출구", "탈퇴한 사용자", "CONFIRMED")), 412L, true);
+
+        // when & then
+        mockMvc.perform(get("/api/v1/members/me/no-shows").requestAttr(LoginMember.ATTRIBUTE, 7L))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0]", hasEntry(equalTo("noShowId"), nullValue())))
+                .andExpect(jsonPath("$.data.content[0].scheduledAt").value("2026-12-01T15:00:00+09:00"))
+                .andExpect(jsonPath("$.data.content[0].placeName").value("홍대입구역 9번 출구"))
+                .andExpect(jsonPath("$.data.content[0].counterpartNickname").value("하치와레러버"))
                 .andExpect(jsonPath("$.data.content[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.data.content[1].noShowId").value(7))
+                .andExpect(jsonPath("$.data.content[1]", hasEntry(equalTo("scheduledAt"), nullValue())))
+                .andExpect(jsonPath("$.data.content[1].status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.data.nextCursor").value("eyJpZCI6NDEyfQ"))
+                .andExpect(jsonPath("$.data.hasNext").value(true));
+        assertEquals(7L, noShowQueryService.requestedMemberId);
+    }
+
+    @Test
+    @DisplayName("MB-8 커서를 그대로 서비스에 넘기고, 마지막 페이지면 nextCursor=null")
+    void getNoShows_lastPage() throws Exception {
+        // given
+        noShowQueryService.noShows = new MyNoShows(List.of(), null, false);
+
+        // when & then
+        mockMvc.perform(get("/api/v1/members/me/no-shows").param("cursor", "eyJpZCI6NDEyfQ").param("size", "10")
+                        .requestAttr(LoginMember.ATTRIBUTE, 7L))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").isEmpty())
+                .andExpect(jsonPath("$.data", hasEntry(equalTo("nextCursor"), nullValue())))
                 .andExpect(jsonPath("$.data.hasNext").value(false));
+        assertEquals(412L, noShowQueryService.requestedCursor);
+        assertEquals(10, noShowQueryService.requestedSize);
+    }
+
+    @Test
+    @DisplayName("MB-8 커서 형식이 잘못되면 COMMON_001")
+    void getNoShows_invalidCursor() throws Exception {
+        mockMvc.perform(get("/api/v1/members/me/no-shows").param("cursor", "!!!")
+                        .requestAttr(LoginMember.ATTRIBUTE, 7L))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
     }
 
     private static MockHttpServletRequestBuilder nicknameCheckFrom(String ip) {
@@ -334,6 +382,31 @@ class MemberControllerTest {
         @Override
         public void withdraw(Long memberId, String reason) {
             calls.add(memberId + ":" + reason);
+        }
+    }
+
+    private static class StubNoShowQueryService extends NoShowQueryService {
+
+        private MyNoShows noShows = new MyNoShows(List.of(), null, false);
+        private Long requestedMemberId;
+        private Long requestedCursor;
+        private Integer requestedSize;
+
+        StubNoShowQueryService() {
+            super(null, null, null);
+        }
+
+        @Override
+        public MyNoShows getMyNoShows(Long memberId, Long cursorAppointmentId, int size) {
+            requestedMemberId = memberId;
+            requestedCursor = cursorAppointmentId;
+            requestedSize = size;
+            return noShows;
+        }
+
+        @Override
+        public NoShowSummary getSummary(Long memberId) {
+            return new NoShowSummary(1, 2);
         }
     }
 

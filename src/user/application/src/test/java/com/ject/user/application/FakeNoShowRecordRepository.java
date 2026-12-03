@@ -5,6 +5,7 @@ import com.ject.user.domain.domain.NoShowRecord;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -54,6 +55,14 @@ class FakeNoShowRecordRepository implements NoShowRecordRepository {
                 .filter(record -> Objects.equals(record.getMemberId(), memberId)
                         && Objects.equals(record.getId(), noShowId) && record.isActive())
                 .findFirst();
+    }
+
+    @Override
+    public List<NoShowRecord> findAllByMemberId(Long memberId) {
+        return store.stream()
+                .filter(record -> Objects.equals(record.getMemberId(), memberId))
+                .sorted(Comparator.comparing(NoShowRecord::getConfirmedAt).reversed())
+                .toList();
     }
 
     @Override

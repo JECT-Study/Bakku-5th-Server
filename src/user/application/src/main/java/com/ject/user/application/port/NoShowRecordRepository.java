@@ -3,6 +3,7 @@ package com.ject.user.application.port;
 import com.ject.user.domain.domain.NoShowRecord;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -31,6 +32,11 @@ public interface NoShowRecordRepository {
      * 취소되지 않은 기록만.
      */
     Optional<NoShowRecord> findActive(Long memberId, Long noShowId);
+
+    /**
+     * 이 회원의 모든 기록. 취소된 기록도 함께 준다 (기각으로 보여준다). 최신 인정순 (MB-8).
+     */
+    List<NoShowRecord> findAllByMemberId(Long memberId);
 
     /**
      * since 이후에 인정돼 아직 취소되지 않은 건수. 누적 이용 제한(P-05-02)에 쓴다.

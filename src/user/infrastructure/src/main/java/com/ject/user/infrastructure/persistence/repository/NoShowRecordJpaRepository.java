@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 public interface NoShowRecordJpaRepository extends JpaRepository<NoShowRecordJpaEntity, Long> {
@@ -26,6 +27,8 @@ public interface NoShowRecordJpaRepository extends JpaRepository<NoShowRecordJpa
                        @Param("confirmedAt") Instant confirmedAt, @Param("memo") String memo);
 
     Optional<NoShowRecordJpaEntity> findByIdAndMemberIdAndCanceledAtIsNull(Long id, Long memberId);
+
+    List<NoShowRecordJpaEntity> findByMemberIdOrderByConfirmedAtDescIdDesc(Long memberId);
 
     @Query("""
             SELECT COUNT(n) FROM NoShowRecordJpaEntity n
