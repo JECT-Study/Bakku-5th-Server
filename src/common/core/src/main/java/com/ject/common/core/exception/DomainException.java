@@ -13,6 +13,11 @@ public abstract class DomainException extends RuntimeException {
         this.errorCode = errorCode;
     }
 
+    protected DomainException(ErrorCode errorCode, String message, Throwable cause) {
+        super(message, cause);
+        this.errorCode = errorCode;
+    }
+
     public ErrorCode getErrorCode() {
         return errorCode;
     }
