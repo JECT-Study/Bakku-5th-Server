@@ -37,7 +37,7 @@ public record MyPostSummaryResponse(
         @Schema(description = "작성 시각", example = "2026-11-02T14:30:00+09:00")
         OffsetDateTime createdAt,
 
-        @Schema(description = "진행 중 채팅 수. 채팅 연동 전이라 지금은 0", example = "0")
+        @Schema(description = "진행 중 채팅 수. 상대가 나가지 않은 채팅방 수, 없으면 0", example = "2")
         int chatCount
 ) {
 

@@ -2,9 +2,11 @@ package com.ject.post.application.service.query;
 
 import com.ject.common.core.time.ServiceTime;
 import com.ject.post.application.FakeBlockRelationPort;
+import com.ject.post.application.FakePostChatPort;
 import com.ject.post.application.FakePostSummaryReader;
 import com.ject.post.application.dto.MyPostCountsResult;
 import com.ject.post.application.dto.MyPostPageResult;
+import com.ject.post.application.dto.MyPostSummaryResult;
 import com.ject.post.application.dto.PostPageResult;
 import com.ject.post.application.dto.PostSummaryResult;
 import com.ject.post.application.dto.query.GetMemberPostsQuery;
@@ -36,13 +38,13 @@ class MemberPostsHandlerTest {
     private static final Long OTHER = 7L;
 
     @Test
-    @DisplayName("내 게시글: 토큰 회원 · 고른 상태로 size + 1개를 요청하고, 더 있으면 마지막 ID를 다음 커서로, 채팅 수는 0")
+    @DisplayName("내 게시글: 토큰 회원 · 고른 상태로 size + 1개를 요청하고, 더 있으면 마지막 ID를 다음 커서로")
     void myPosts_pageAndStatus() {
         // given
         FakePostSummaryReader reader = new FakePostSummaryReader(rows(ME, PostStatus.RESERVED, 30, 29, 28));
 
         // when
-        MyPostPageResult result = new GetMyPostsHandler(reader, SERVICE_TIME)
+        MyPostPageResult result = new GetMyPostsHandler(reader, new FakePostChatPort(), SERVICE_TIME)
                 .handle(new GetMyPostsQuery(ME, "RESERVED", 31L, 2));
 
         // then
@@ -52,9 +54,24 @@ class MemberPostsHandlerTest {
         assertEquals(3, reader.receivedLimit);
         assertEquals(List.of(30L, 29L), result.content().stream().map(card -> card.post().id()).toList());
         assertTrue(result.content().get(0).post().isMine());
-        assertEquals(0, result.content().get(0).chatCount());
         assertTrue(result.hasNext());
         assertEquals(29L, result.nextCursorId());
+    }
+
+    @Test
+    @DisplayName("내 게시글: 보여줄 글들의 요청 수를 한 번에 조회해 카드마다 넣는다 (다음 페이지 확인용 글은 빼고)")
+    void myPosts_chatCounts() {
+        // given
+        FakePostSummaryReader reader = new FakePostSummaryReader(rows(ME, PostStatus.AVAILABLE, 30, 29, 28));
+        FakePostChatPort chatPort = new FakePostChatPort().givenRequestCount(30L, 3);
+
+        // when
+        MyPostPageResult result = new GetMyPostsHandler(reader, chatPort, SERVICE_TIME)
+                .handle(new GetMyPostsQuery(ME, "AVAILABLE", null, 2));
+
+        // then
+        assertEquals(List.of(3, 0), result.content().stream().map(MyPostSummaryResult::chatCount).toList());
+        assertEquals(List.of(List.of(30L, 29L)), chatPort.requestCountCalls);
     }
 
     @Test
