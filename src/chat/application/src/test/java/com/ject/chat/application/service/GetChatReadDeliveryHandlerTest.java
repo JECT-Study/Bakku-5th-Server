@@ -164,6 +164,10 @@ class GetChatReadDeliveryHandlerTest {
         @Override public boolean isBlocked(Long memberId, Long counterpartId) { return false; }
         @Override public List<Long> getBlockRelatedMemberIds(Long memberId) { return List.of(999L); }
         @Override public ChatMemberRestriction getRestriction(Long memberId) { return new ChatMemberRestriction(false); }
+        @Override public com.ject.chat.application.dto.ChatMemberUsageStatus getUsageStatus(Long memberId) {
+            return new com.ject.chat.application.dto.ChatMemberUsageStatus(
+                    new com.ject.chat.application.dto.ChatNoShowSummary(0, 0), 0, null);
+        }
     }
 
     private static final class FakePostPort implements ChatPostPort {

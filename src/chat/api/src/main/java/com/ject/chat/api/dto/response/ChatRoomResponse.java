@@ -6,6 +6,10 @@ import com.ject.chat.api.dto.enums.RoomStatus;
 import com.ject.chat.application.dto.ChatRoomDetailResult;
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+
 @Schema(description = "채팅방 상세")
 public record ChatRoomResponse(
         @Schema(description = "채팅방 ID", example = "5")
@@ -30,8 +34,19 @@ public record ChatRoomResponse(
         LeaveImpact leaveImpact,
 
         @Schema(description = "내가 마지막으로 읽은 메시지 ID. 없으면 null", example = "117")
-        Long myLastReadMessageId
+        Long myLastReadMessageId,
+
+        @Schema(description = "내 노쇼 요약. 상대 정보에는 포함되지 않는다")
+        NoShowSummaryResponse noShow,
+
+        @Schema(description = "내 위반 경고 누적 횟수. 기록이 없으면 0", example = "0")
+        int warningCount,
+
+        @Schema(description = "내 기간 이용 제한 해제 일시. 제한 중이 아니면 null", example = "2026-12-20T00:00:00+09:00")
+        OffsetDateTime restrictedUntil
 ) {
+
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     public static ChatRoomResponse from(ChatRoomDetailResult result) {
         return new ChatRoomResponse(
@@ -42,7 +57,14 @@ public record ChatRoomResponse(
                 CounterpartResponse.from(result.counterpart()),
                 result.notificationEnabled(),
                 EnumMapper.map(result.leaveImpact(), LeaveImpact.class),
-                result.myLastReadMessageId()
+                result.myLastReadMessageId(),
+                NoShowSummaryResponse.from(result.memberUsageStatus().noShow()),
+                result.memberUsageStatus().warningCount(),
+                toSeoul(result.memberUsageStatus().restrictedUntil())
         );
+    }
+
+    private static OffsetDateTime toSeoul(Instant instant) {
+        return instant == null ? null : instant.atZone(SEOUL).toOffsetDateTime();
     }
 }

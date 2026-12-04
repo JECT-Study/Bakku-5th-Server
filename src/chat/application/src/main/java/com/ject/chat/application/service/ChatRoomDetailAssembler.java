@@ -4,6 +4,7 @@ import com.ject.chat.application.dto.ChatAppointmentState;
 import com.ject.chat.application.dto.ChatExchangeState;
 import com.ject.chat.application.dto.ChatInputDisabledReason;
 import com.ject.chat.application.dto.ChatMemberInfo;
+import com.ject.chat.application.dto.ChatMemberUsageStatus;
 import com.ject.chat.application.dto.ChatRoomAccessStatus;
 import com.ject.chat.application.dto.ChatRoomDetailResult;
 import com.ject.chat.application.dto.ChatRoomLeaveImpact;
@@ -29,6 +30,7 @@ class ChatRoomDetailAssembler {
 
     ChatRoomDetailResult assemble(ChatRoom chatRoom, ChatParticipant viewer, ChatParticipant counterpart) {
         ChatMemberInfo counterpartInfo = chatMemberPort.getSummary(counterpart.getMemberId());
+        ChatMemberUsageStatus memberUsageStatus = chatMemberPort.getUsageStatus(viewer.getMemberId());
         ChatExchangeState exchangeState =
                 chatExchangePort.getExchangeState(chatRoom.getExchangeId(), viewer.getMemberId());
 
@@ -49,7 +51,8 @@ class ChatRoomDetailAssembler {
                 counterpartDetail,
                 viewer.isNotificationEnabled(),
                 leaveImpactOf(exchangeState.appointmentState()),
-                viewer.getLastReadMessageId()
+                viewer.getLastReadMessageId(),
+                memberUsageStatus
         );
     }
 

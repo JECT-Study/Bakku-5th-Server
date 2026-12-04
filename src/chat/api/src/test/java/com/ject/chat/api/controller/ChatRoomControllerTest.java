@@ -2,6 +2,8 @@ package com.ject.chat.api.controller;
 
 import com.ject.chat.api.exception.ChatExceptionHandler;
 import com.ject.chat.application.dto.ChatInputDisabledReason;
+import com.ject.chat.application.dto.ChatMemberUsageStatus;
+import com.ject.chat.application.dto.ChatNoShowSummary;
 import com.ject.chat.application.dto.ChatPostStatus;
 import com.ject.chat.application.dto.ReadMessagesResult;
 import com.ject.chat.application.dto.ChatRoomAccessStatus;
@@ -137,6 +139,9 @@ class ChatRoomControllerTest {
     @Test
     @DisplayName("CH-2 로그인 회원과 방 ID로 실제 상세 Query를 보내 응답한다")
     void getChatRoom_sendsAuthenticatedQueryAndMapsResponse() throws Exception {
+        queryBus.result = detail(new ChatMemberUsageStatus(new ChatNoShowSummary(2, 1), 3,
+                Instant.parse("2026-12-20T03:00:00Z")));
+
         mockMvc.perform(get("/api/v1/chat-rooms/5").requestAttr(LoginMember.ATTRIBUTE, 101L))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.chatRoomId").value(5))
@@ -145,7 +150,14 @@ class ChatRoomControllerTest {
                 .andExpect(jsonPath("$.data.counterpart.nickname").value("하치와레러버"))
                 .andExpect(jsonPath("$.data.notificationEnabled").value(false))
                 .andExpect(jsonPath("$.data.leaveImpact").value("COMPLETE_EXCHANGE"))
-                .andExpect(jsonPath("$.data.myLastReadMessageId").value(117));
+                .andExpect(jsonPath("$.data.myLastReadMessageId").value(117))
+                .andExpect(jsonPath("$.data.noShow.confirmedCount").value(2))
+                .andExpect(jsonPath("$.data.noShow.pendingCount").value(1))
+                .andExpect(jsonPath("$.data.warningCount").value(3))
+                .andExpect(jsonPath("$.data.restrictedUntil").value("2026-12-20T12:00:00+09:00"))
+                .andExpect(jsonPath("$.data.counterpart.noShow").doesNotExist())
+                .andExpect(jsonPath("$.data.counterpart.warningCount").doesNotExist())
+                .andExpect(jsonPath("$.data.counterpart.restrictedUntil").doesNotExist());
 
         assertEquals(new GetChatRoomDetailQuery(5L, 101L), queryBus.received);
     }
@@ -189,9 +201,8 @@ class ChatRoomControllerTest {
     @DisplayName("CH-6 로그인 회원의 방 알림 Command 뒤 최신 상세 Query를 응답한다")
     void updateNotification_sendsAuthenticatedCommandAndQueriesUpdatedDetail() throws Exception {
         commandBus.result = 5L;
-        queryBus.result = new ChatRoomDetailResult(5L, 1L, ChatRoomAccessStatus.OPEN,
-                null, new CounterpartDetail(202L, "하치와레러버", 5, false), false,
-                ChatRoomLeaveImpact.NONE, 117L);
+        queryBus.result = detail(new ChatMemberUsageStatus(new ChatNoShowSummary(0, 0), 0, null),
+                ChatRoomAccessStatus.OPEN, null, ChatRoomLeaveImpact.NONE, false);
 
         mockMvc.perform(put("/api/v1/chat-rooms/5/notification")
                         .requestAttr(LoginMember.ATTRIBUTE, 101L)
@@ -324,11 +335,21 @@ class ChatRoomControllerTest {
             if (result != null) {
                 return (R) result;
             }
-            return (R) new ChatRoomDetailResult(5L, 1L, ChatRoomAccessStatus.READ_ONLY,
-                    ChatInputDisabledReason.COUNTERPART_RESTRICTED,
-                    new CounterpartDetail(202L, "하치와레러버", 5, false), false,
-                    ChatRoomLeaveImpact.COMPLETE_EXCHANGE, 117L);
+            return (R) detail(new ChatMemberUsageStatus(new ChatNoShowSummary(0, 0), 0, null));
         }
+    }
+
+    private static ChatRoomDetailResult detail(ChatMemberUsageStatus memberUsageStatus) {
+        return detail(memberUsageStatus, ChatRoomAccessStatus.READ_ONLY,
+                ChatInputDisabledReason.COUNTERPART_RESTRICTED, ChatRoomLeaveImpact.COMPLETE_EXCHANGE, false);
+    }
+
+    private static ChatRoomDetailResult detail(ChatMemberUsageStatus memberUsageStatus, ChatRoomAccessStatus status,
+                                              ChatInputDisabledReason inputDisabledReason,
+                                              ChatRoomLeaveImpact leaveImpact, boolean notificationEnabled) {
+        return new ChatRoomDetailResult(5L, 1L, status, inputDisabledReason,
+                new CounterpartDetail(202L, "하치와레러버", 5, false), notificationEnabled,
+                leaveImpact, 117L, memberUsageStatus);
     }
 
     private static class FakeCommandBus implements CommandBus {
