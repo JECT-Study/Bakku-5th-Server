@@ -4,6 +4,8 @@ import com.ject.common.core.time.ServiceTime;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import com.ject.user.application.dto.OpsAccess;
+import com.ject.user.application.dto.OpsAccessPage;
+import com.ject.user.application.port.OpsAccessLogRepository;
 import com.ject.user.application.service.OpsAccessLogService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -18,6 +20,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -38,7 +41,7 @@ class OpsAuthenticationFilterTest {
     @BeforeEach
     void setUp() {
         recorded = new ArrayList<>();
-        logService = new OpsAccessLogService(recorded::add);
+        logService = new OpsAccessLogService(new FakeOpsAccessLogRepository(recorded::add));
     }
 
     @Test
@@ -121,9 +124,9 @@ class OpsAuthenticationFilterTest {
     @DisplayName("기록에 실패해도 운영 조치는 그대로 통과시킨다")
     void recordFailureDoesNotBlock() throws Exception {
         // given
-        OpsAccessLogService failing = new OpsAccessLogService(access -> {
+        OpsAccessLogService failing = new OpsAccessLogService(new FakeOpsAccessLogRepository(access -> {
             throw new IllegalStateException("기록 실패");
-        });
+        }));
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 
@@ -161,5 +164,21 @@ class OpsAuthenticationFilterTest {
             request.addHeader(OpsAuthenticationFilter.HEADER, key);
         }
         return request;
+    }
+
+    /**
+     * 기록만 쓰므로 조회는 쓰지 않는다.
+     */
+    private record FakeOpsAccessLogRepository(Consumer<OpsAccess> onSave) implements OpsAccessLogRepository {
+
+        @Override
+        public void save(OpsAccess access) {
+            onSave.accept(access);
+        }
+
+        @Override
+        public List<OpsAccessPage.OpsAccessItem> findPage(String actor, Long cursorId, int size) {
+            throw new UnsupportedOperationException();
+        }
     }
 }

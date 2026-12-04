@@ -1,16 +1,21 @@
 package com.ject.user.application.service;
 
 import com.ject.user.application.dto.OpsAccess;
+import com.ject.user.application.dto.OpsAccessPage;
 import com.ject.user.application.port.OpsAccessLogRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 /**
- * 운영 전용 경로를 누가 언제 무엇을 봤는지 남긴다 (PM 12/04, 처리방침 · 내부 기준에 맞춰 1년 이상 보관).
- * 지우는 배치를 두지 않아 기록은 계속 남는다.
+ * 운영 전용 경로 열람 · 조치 기록 (PM 12/04, 1년 이상 보관).
+ * 기록은 운영 경로 필터가 남기고, 운영자는 같은 경로에서 다시 조회한다.
  */
 @Service
 public class OpsAccessLogService {
+
+    private static final int MAX_SIZE = 100;
 
     private final OpsAccessLogRepository opsAccessLogRepository;
 
@@ -19,11 +24,31 @@ public class OpsAccessLogService {
     }
 
     /**
-     * 호출이 끝난 뒤 기록한다. 기록에 실패하면 예외가 그대로 올라가고, 이미 끝난 운영 조치를 되돌리지 않도록
-     * 부르는 쪽(필터)이 로그로만 남긴다.
+     * 기록을 남긴다. 실패는 부르는 쪽(필터)이 로그로 남기고 운영 조치는 그대로 통과시킨다.
      */
     @Transactional
     public void record(OpsAccess access) {
         opsAccessLogRepository.save(access);
+    }
+
+    /**
+     * 열람 기록 목록. 최근 기록부터 주고, 한 번에 최대 100건까지 준다.
+     *
+     * @param actor  이 운영자의 기록만, null이면 전체
+     * @param cursor 지난 쪽의 마지막 기록 id, null이면 처음부터
+     */
+    @Transactional(readOnly = true)
+    public OpsAccessPage getAccesses(String actor, Long cursor, int size) {
+        int limited = Math.clamp(size, 1, MAX_SIZE);
+        List<OpsAccessPage.OpsAccessItem> found = opsAccessLogRepository.findPage(blankToNull(actor), cursor,
+                limited + 1);
+        boolean hasNext = found.size() > limited;
+        List<OpsAccessPage.OpsAccessItem> page = hasNext ? found.subList(0, limited) : found;
+        Long nextCursor = hasNext ? page.getLast().accessId() : null;
+        return new OpsAccessPage(page, nextCursor, hasNext);
+    }
+
+    private static String blankToNull(String actor) {
+        return actor == null || actor.isBlank() ? null : actor.trim();
     }
 }

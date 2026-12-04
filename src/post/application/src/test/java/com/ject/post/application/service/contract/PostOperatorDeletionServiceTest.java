@@ -1,6 +1,10 @@
 package com.ject.post.application.service.contract;
 
 import com.ject.common.core.time.ServiceTime;
+import com.ject.common.event.notification.NotificationRequested;
+import com.ject.common.event.notification.NotificationTargetType;
+import com.ject.common.event.notification.NotificationType;
+import com.ject.common.event.notification.OperationNoticeKind;
 import com.ject.common.event.post.PostDeleted;
 import com.ject.post.application.FakePostRepository;
 import com.ject.post.application.contract.PostOperatorDeletionRejectedException;
@@ -22,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -53,7 +58,29 @@ class PostOperatorDeletionServiceTest {
         Post deleted = postRepository.findById(postId).orElseThrow();
         assertEquals(PostStatus.DELETED, deleted.getStatus());
         assertEquals(NOW, deleted.getDeletedAt());
-        assertEquals(List.of(new PostDeleted(postId, AUTHOR_ID, NOW)), events);
+        assertEquals(new PostDeleted(postId, AUTHOR_ID, NOW), events.getFirst());
+        assertEquals(2, events.size());
+    }
+
+    @Test
+    @DisplayName("작성자에게 게시글 삭제 운영 안내를 보낸다")
+    void delete_notifiesAuthor() {
+        // given
+        Long postId = save(PostStatus.AVAILABLE);
+
+        // when
+        service.deleteByOperator(postId);
+
+        // then
+        NotificationRequested notice = (NotificationRequested) events.get(1);
+        assertEquals(NotificationType.OPERATION_NOTICE, notice.type());
+        assertEquals(List.of(AUTHOR_ID), notice.receiverIds());
+        assertNull(notice.senderId());
+        assertEquals(new NotificationRequested.Target(NotificationTargetType.MY_POSTS, AUTHOR_ID), notice.target());
+        assertEquals(OperationNoticeKind.POST_DELETED.name(),
+                notice.params().get(NotificationRequested.OPERATION_NOTICE_KIND));
+        assertEquals("post-deleted:" + postId, notice.notificationKey());
+        assertNull(notice.scheduledAt());
     }
 
     @Test
