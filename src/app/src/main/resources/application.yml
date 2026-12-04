@@ -75,6 +75,9 @@ app:
   # 관리자 페이지(H)가 생기기 전까지 쓰는 운영 전용 경로. 키가 없으면 모든 /api/ops/** 요청을 404로 막는다
   ops:
     api-key: ${OPS_API_KEY:}
+    # 신고 접수를 알리는 운영자 전용 비공개 채널. 비우면 보내지 않고 로그만 남긴다
+    alert:
+      webhook-url: ${DISCORD_OPS_WEBHOOK_URL:}
   image:
     base-url: ${IMAGE_BASE_URL:http://localhost:8080}
     cache-max-age: ${IMAGE_CACHE_MAX_AGE:1d}
