@@ -2,6 +2,8 @@ package com.ject.chat.application.service;
 
 import com.ject.chat.application.event.ChatMessageChangeType;
 import com.ject.chat.application.event.ChatMessageChanged;
+import com.ject.chat.application.event.ChatRoomStateChangeReason;
+import com.ject.chat.application.event.ChatRoomStateChanged;
 import com.ject.chat.application.dto.ChatAppointmentExchange;
 import com.ject.chat.application.port.ChatTimelineExchangePort;
 import com.ject.chat.domain.domain.chatroom.ChatParticipant;
@@ -21,6 +23,7 @@ import com.ject.common.event.exchange.AppointmentConfirmed;
 import com.ject.common.event.exchange.AppointmentProposalResolution;
 import com.ject.common.event.exchange.AppointmentProposalResolved;
 import com.ject.common.event.exchange.AppointmentProposed;
+import com.ject.common.event.exchange.ExchangeTimelineCompleted;
 import com.ject.common.event.notification.NotificationRequested;
 import com.ject.common.event.notification.NotificationTargetType;
 import com.ject.common.event.notification.NotificationType;
@@ -129,6 +132,7 @@ class ChatTimelineMessageServiceTest {
 
     @Test
     @Tag("AC:204-chat-card-system-message-realtime-publish:AC-7")
+    @Tag("AC:277-room-state-updated:AC-1")
     @DisplayName("약속 확정은 자동 거절된 다른 방 제안 카드를 갱신하고 예약 선점 안내를 남긴다")
     void confirmAppointment_updatesAutoRejectedRoomAndCreatesReservedMessage() {
         Long rejectedAppointmentId = 32L;
@@ -152,11 +156,14 @@ class ChatTimelineMessageServiceTest {
                 rejectedCard.getServerEventKey());
         assertEquals(List.of(SystemMessageCode.APPOINTMENT_RESERVED_ELSEWHERE),
                 messageRepository.systemCodes(rejectedRoomId));
-        assertEquals(4, publishedEvents.size());
+        assertEquals(5, publishedEvents.size());
+        assertEquals(List.of(new ChatRoomStateChanged(List.of(ROOM_ID, rejectedRoomId),
+                ChatRoomStateChangeReason.APPOINTMENT_CHANGED)), stateChangeEvents());
     }
 
     @Test
     @Tag("AC:204-chat-card-system-message-realtime-publish:AC-7")
+    @Tag("AC:277-room-state-updated:AC-1")
     @DisplayName("약속 취소는 관련 target 방과 첨부 글 교환 방에 재개 안내를 방별 한 번 남긴다")
     void cancelAppointment_createsReopenedMessageInEveryOtherRelatedRoom() {
         Long directRoomId = 52L;
@@ -173,6 +180,8 @@ class ChatTimelineMessageServiceTest {
         assertEquals(List.of(SystemMessageCode.APPOINTMENT_REOPENED), messageRepository.systemCodes(directRoomId));
         assertEquals(List.of(SystemMessageCode.APPOINTMENT_REOPENED), messageRepository.systemCodes(offeredRoomId));
         assertEquals(List.of(ROOM_ID, directRoomId, offeredRoomId), roomRepository.lockedRoomIds);
+        assertEquals(List.of(new ChatRoomStateChanged(List.of(ROOM_ID, directRoomId, offeredRoomId),
+                ChatRoomStateChangeReason.APPOINTMENT_CHANGED)), stateChangeEvents());
     }
 
     @Test
@@ -252,6 +261,7 @@ class ChatTimelineMessageServiceTest {
     }
 
     @Test
+    @Tag("AC:277-room-state-updated:AC-3")
     @DisplayName("게시글 삭제는 대상 방과 첨부 전용 방의 메시지·알림 의미를 구분하고 대상 의미를 우선한다")
     void deleteTargetPost_distinguishesTargetAndAttachedDeletion() {
         Long postId = 61L;
@@ -294,6 +304,8 @@ class ChatTimelineMessageServiceTest {
                 null, List.of(201L));
         assertNotification(notifications.get(1), NotificationType.ATTACHED_ITEM_DELETED, 202L, authorId,
                 attachedRoomId, null, List.of());
+        assertEquals(List.of(new ChatRoomStateChanged(List.of(targetRoomId, attachedRoomId),
+                ChatRoomStateChangeReason.POST_UPDATED)), stateChangeEvents());
     }
 
     @Test
@@ -349,10 +361,51 @@ class ChatTimelineMessageServiceTest {
         assertEquals("post:61:updated:2026-12-01T01:00:01Z:room:52", notifications.get(2).notificationKey());
     }
 
+    @Test
+    @Tag("AC:277-room-state-updated:AC-2")
+    @DisplayName("교환 완료는 실제 변경된 완료 방과 관련 방을 한 번에 상태 변경 이벤트로 발행한다")
+    void completeExchangeTimeline_publishesStateChangedForEveryChangedRoom() {
+        Long otherRoomId = 52L;
+        roomRepository.relatedRooms = List.of(room(otherRoomId, 42L, 61L));
+
+        service.completeExchangeTimeline(new ExchangeTimelineCompleted(
+                APPOINTMENT_ID, EXCHANGE_ID, List.of(61L), false, OCCURRED_AT));
+
+        assertEquals(List.of(new ChatRoomStateChanged(List.of(ROOM_ID, otherRoomId),
+                        ChatRoomStateChangeReason.EXCHANGE_STATE_CHANGED)),
+                stateChangeEvents());
+    }
+
+    @Test
+    @Tag("AC:277-room-state-updated:AC-3")
+    @Tag("AC:277-room-state-updated:AC-6")
+    @DisplayName("같은 게시글 수정 이벤트 재처리는 상태 변경 이벤트를 중복 발행하지 않는다")
+    void updateTargetPost_duplicateEvent_doesNotPublishStateChangedAgain() {
+        Long targetRoomId = 52L;
+        roomRepository.relatedRooms = List.of(room(targetRoomId, 42L, 61L));
+        PostUpdated event = new PostUpdated(61L, 101L, "수정된 글", OCCURRED_AT);
+
+        service.updateTargetPost(event);
+        assertEquals(List.of(new ChatRoomStateChanged(List.of(targetRoomId),
+                        ChatRoomStateChangeReason.POST_UPDATED)), stateChangeEvents());
+
+        publishedEvents.clear();
+        service.updateTargetPost(event);
+
+        assertEquals(List.of(), stateChangeEvents());
+    }
+
     private List<NotificationRequested> notificationEvents() {
         return publishedEvents.stream()
                 .filter(NotificationRequested.class::isInstance)
                 .map(NotificationRequested.class::cast)
+                .toList();
+    }
+
+    private List<ChatRoomStateChanged> stateChangeEvents() {
+        return publishedEvents.stream()
+                .filter(ChatRoomStateChanged.class::isInstance)
+                .map(ChatRoomStateChanged.class::cast)
                 .toList();
     }
 

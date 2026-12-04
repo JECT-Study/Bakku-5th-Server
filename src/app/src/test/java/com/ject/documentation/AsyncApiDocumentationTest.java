@@ -120,6 +120,25 @@ class AsyncApiDocumentationTest {
     }
 
     @Test
+    @Tag("AC:277-room-state-updated:AC-8")
+    void documentsRoomStateUpdateReasonsInSourceAndGeneratedUi() throws Exception {
+        String source = mockMvc.perform(get("/asyncapi/chat-v1.yaml"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertTrue(source.contains("appointmentChanged"));
+        assertTrue(source.contains("exchangeStateChanged"));
+        assertTrue(source.contains("postUpdated"));
+
+        String generatedUi = mockMvc.perform(get("/asyncapi/js/app.js"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(generatedUi.contains("appointmentChanged"));
+        assertTrue(generatedUi.contains("exchangeStateChanged"));
+        assertTrue(generatedUi.contains("postUpdated"));
+    }
+
+    @Test
     void documentsReconnectTokenSessionAndDeduplicationBoundaries() throws Exception {
         String source = mockMvc.perform(get("/asyncapi/chat-v1.yaml"))
                 .andExpect(status().isOk())

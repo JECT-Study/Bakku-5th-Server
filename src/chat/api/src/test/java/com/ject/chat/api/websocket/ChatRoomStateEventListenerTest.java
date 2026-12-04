@@ -5,6 +5,8 @@ import com.ject.chat.application.dto.*;
 import com.ject.chat.application.dto.query.*;
 import com.ject.chat.application.event.ChatRoomNotificationChanged;
 import com.ject.chat.application.event.ChatRoomParticipantLeft;
+import com.ject.chat.application.event.ChatRoomStateChangeReason;
+import com.ject.chat.application.event.ChatRoomStateChanged;
 import com.ject.chat.application.event.ChatUserMessageCreated;
 import com.ject.common.core.cqrs.query.QueryBus;
 import com.ject.common.core.time.ServiceTime;
@@ -122,11 +124,35 @@ class ChatRoomStateEventListenerTest {
     }
 
     @Test
+    @Tag("AC:277-room-state-updated:AC-1")
+    @Tag("AC:277-room-state-updated:AC-4")
+    @Tag("AC:277-room-state-updated:AC-5")
+    @DisplayName("약속 상태 변경은 현재 참여자별 최신 CH-2 상태로 ROOM_STATE_UPDATED를 발행한다")
+    void handle_stateChanged_publishesAppointmentReasonToCurrentParticipants() {
+        listener.handle(new ChatRoomStateChanged(List.of(5L), ChatRoomStateChangeReason.APPOINTMENT_CHANGED));
+
+        ArgumentCaptor<Object> eventCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(messagingTemplate, times(2)).convertAndSendToUser(anyString(), eq("/queue/chat-rooms/5"),
+                eventCaptor.capture());
+        List<Object> events = eventCaptor.getAllValues();
+        assertEquals(List.of("101", "202"), mockingDetails(messagingTemplate).getInvocations().stream()
+                .filter(invocation -> invocation.getMethod().getName().equals("convertAndSendToUser"))
+                .map(invocation -> invocation.getArgument(0, String.class)).toList());
+        for (Object capturedEvent : events) {
+            ChatRoomEvent<?> event = assertInstanceOf(ChatRoomEvent.class, capturedEvent);
+            assertEquals(ChatRoomEventType.ROOM_STATE_UPDATED, event.type());
+            ChatRoomStateData data = assertInstanceOf(ChatRoomStateData.class, event.data());
+            assertEquals(ChatRoomStateReason.APPOINTMENT_CHANGED, data.reason());
+        }
+    }
+
+    @Test
     @Tag("AC:210-chat-room-state-realtime-sync:AC-7")
+    @Tag("AC:277-room-state-updated:AC-7")
     @DisplayName("모든 의미 이벤트 listener는 AFTER_COMMIT이며 fallback을 사용하지 않는다")
     void handlers_runAfterCommitWithoutFallback() throws NoSuchMethodException {
         for (Class<?> eventType : List.of(ChatUserMessageCreated.class,
-                ChatRoomNotificationChanged.class, ChatRoomParticipantLeft.class)) {
+                ChatRoomNotificationChanged.class, ChatRoomParticipantLeft.class, ChatRoomStateChanged.class)) {
             Method method = ChatRoomStateEventListener.class.getDeclaredMethod("handle", eventType);
             TransactionalEventListener annotation = method.getAnnotation(TransactionalEventListener.class);
             assertEquals(TransactionPhase.AFTER_COMMIT, annotation.phase());
@@ -154,7 +180,21 @@ class ChatRoomStateEventListenerTest {
         if (query instanceof GetChatTotalUnreadCountQuery) {
             return 4;
         }
+        if (query instanceof GetChatRoomStateDeliveriesQuery) {
+            return List.of(
+                    new ChatRoomStateDeliveryResult(101L, detail(101L)),
+                    new ChatRoomStateDeliveryResult(202L, detail(202L)));
+        }
         throw new AssertionError("예상하지 못한 query: " + query);
+    }
+
+    private static ChatRoomDetailResult detail(Long viewerId) {
+        boolean counterpartLeft = viewerId.equals(202L);
+        return new ChatRoomDetailResult(5L, 1L,
+                counterpartLeft ? ChatRoomAccessStatus.READ_ONLY : ChatRoomAccessStatus.OPEN,
+                counterpartLeft ? ChatInputDisabledReason.COUNTERPART_LEFT : null,
+                new CounterpartDetail(counterpartLeft ? 101L : 202L, "상대", 3, counterpartLeft),
+                true, ChatRoomLeaveImpact.NONE, 117L);
     }
 
     private static ChatRoomRealtimeDeliveryResult realtime(Long viewerId) {

@@ -10,7 +10,9 @@ import com.ject.chat.application.dto.ChatMemberRestriction;
 import com.ject.chat.application.dto.ChatRoomAccessStatus;
 import com.ject.chat.application.dto.ChatRoomDetailResult;
 import com.ject.chat.application.dto.ChatRoomLeaveImpact;
+import com.ject.chat.application.dto.ChatRoomStateDeliveryResult;
 import com.ject.chat.application.dto.query.GetChatRoomDetailQuery;
+import com.ject.chat.application.dto.query.GetChatRoomStateDeliveriesQuery;
 import com.ject.chat.application.port.ChatExchangePort;
 import com.ject.chat.application.port.ChatMemberPort;
 import com.ject.chat.domain.domain.chatroom.ChatParticipant;
@@ -46,11 +48,14 @@ class GetChatRoomDetailHandlerTest {
     private final FakeChatMemberPort memberPort = new FakeChatMemberPort();
     private final FakeChatExchangePort exchangePort = new FakeChatExchangePort();
     private GetChatRoomDetailHandler handler;
+    private GetChatRoomStateDeliveriesHandler stateDeliveriesHandler;
 
     @BeforeEach
     void setUp() {
-        handler = new GetChatRoomDetailHandler(repository, memberPort, exchangePort,
+        ChatRoomDetailAssembler assembler = new ChatRoomDetailAssembler(memberPort, exchangePort,
                 new ChatRoomMessageAccessPolicy(memberPort));
+        handler = new GetChatRoomDetailHandler(repository, assembler);
+        stateDeliveriesHandler = new GetChatRoomStateDeliveriesHandler(repository, assembler);
         repository.room = room(null, null, false, 117L);
     }
 
@@ -61,6 +66,18 @@ class GetChatRoomDetailHandlerTest {
 
         ChatException exception = assertThrows(ChatException.class,
                 () -> handler.handle(new GetChatRoomDetailQuery(ROOM_ID, VIEWER_ID)));
+
+        assertEquals(ChatErrorCode.CHAT_ROOM_NOT_FOUND, exception.getErrorCode());
+    }
+
+    @Test
+    @Tag("AC:277-room-state-updated:AC-5")
+    @DisplayName("상태 전달 조회에서 채팅방이 없으면 CHAT_001")
+    void handle_stateDeliveries_missingRoom_throwsChat001() {
+        repository.room = null;
+
+        ChatException exception = assertThrows(ChatException.class,
+                () -> stateDeliveriesHandler.handle(new GetChatRoomStateDeliveriesQuery(ROOM_ID)));
 
         assertEquals(ChatErrorCode.CHAT_ROOM_NOT_FOUND, exception.getErrorCode());
     }
@@ -170,6 +187,23 @@ class GetChatRoomDetailHandlerTest {
         ChatRoomDetailResult result = handler.handle(new GetChatRoomDetailQuery(ROOM_ID, VIEWER_ID));
 
         assertEquals(ChatRoomLeaveImpact.COMPLETE_EXCHANGE, result.leaveImpact());
+    }
+
+    @Test
+    @Tag("AC:277-room-state-updated:AC-4")
+    @Tag("AC:277-room-state-updated:AC-5")
+    @DisplayName("상태 전달 조회는 나간 참여자를 제외하고 현재 참여자별 CH-2 상태를 조립한다")
+    void handle_stateDeliveries_returnsOnlyCurrentParticipantsWithMemberDetails() {
+        repository.room = room(null, NOW, false, 117L);
+
+        List<ChatRoomStateDeliveryResult> results =
+                stateDeliveriesHandler.handle(new GetChatRoomStateDeliveriesQuery(ROOM_ID));
+
+        assertEquals(1, results.size());
+        assertEquals(VIEWER_ID, results.getFirst().memberId());
+        assertEquals(ROOM_ID, results.getFirst().detail().chatRoomId());
+        assertEquals(COUNTERPART_ID, results.getFirst().detail().counterpart().userId());
+        assertEquals(ChatInputDisabledReason.COUNTERPART_LEFT, results.getFirst().detail().inputDisabledReason());
     }
 
     private static ChatRoom room(Instant viewerLeftAt, Instant counterpartLeftAt,
