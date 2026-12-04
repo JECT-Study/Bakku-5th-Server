@@ -152,7 +152,7 @@ class OpsMemberControllerTest {
         private final List<String> calls = new ArrayList<>();
 
         StubMemberOpsService() {
-            super(null, null, null, null);
+            super(null, null, null, null, null);
         }
 
         @Override
