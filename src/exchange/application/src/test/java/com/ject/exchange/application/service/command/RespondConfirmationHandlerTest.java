@@ -317,7 +317,8 @@ class RespondConfirmationHandlerTest {
                 .handle(new GetAppointmentQuery(APPOINTMENT_ID, OWNER_ID));
 
         assertEquals(AppointmentStatus.NOT_MET, forOwner.status());
-        assertEquals(new ConfirmationSummary(NOW, AppointmentStatus.NOT_MET, false, ConfirmationAnswer.NOT_MET, NOW),
+        assertEquals(new ConfirmationSummary(NOW, AppointmentStatus.NOT_MET, false, ConfirmationAnswer.NOT_MET, NOW,
+                        NotMetReason.NO_SHOW, REASON_DEADLINE),
                 forOwner.confirmation());
     }
 

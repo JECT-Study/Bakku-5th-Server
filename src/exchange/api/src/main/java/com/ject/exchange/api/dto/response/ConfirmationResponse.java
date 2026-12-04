@@ -2,6 +2,7 @@ package com.ject.exchange.api.dto.response;
 
 import com.ject.exchange.api.dto.enums.ConfirmationAnswer;
 import com.ject.exchange.api.dto.enums.ConfirmationResult;
+import com.ject.exchange.api.dto.enums.NotMetReason;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.OffsetDateTime;
@@ -21,6 +22,12 @@ public record ConfirmationResponse(
         ConfirmationAnswer myAnswer,
 
         @Schema(description = "결과 확정 시각. 결과 전이면 null")
-        OffsetDateTime resolvedAt
+        OffsetDateTime resolvedAt,
+
+        @Schema(description = "상대방의 교환 실패 사유. 상대방이 NOT_MET으로 응답하지 않았으면 null", example = "MUTUAL_CANCEL")
+        NotMetReason partnerNotMetReason,
+
+        @Schema(description = "상대방이 교환 실패 사유를 제출할 수 있는 마감 시각. 교환 확인 전이면 null", example = "2026-10-30T15:30:00+09:00")
+        OffsetDateTime reasonDeadlineAt
 ) {
 }

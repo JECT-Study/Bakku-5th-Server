@@ -3,6 +3,8 @@ package com.ject.exchange.application.dto.dto;
 import com.ject.exchange.domain.domain.appointment.Appointment;
 import com.ject.exchange.domain.domain.appointment.AppointmentStatus;
 import com.ject.exchange.domain.domain.appointment.AppointmentTimeType;
+import com.ject.exchange.domain.domain.appointment.ConfirmationAnswer;
+import com.ject.exchange.domain.domain.appointment.NotMetReason;
 import com.ject.exchange.domain.domain.appointment.vo.ConfirmationReply;
 import com.ject.exchange.domain.domain.appointment.vo.Place;
 import com.ject.exchange.domain.domain.exchange.Exchange;
@@ -104,10 +106,18 @@ public record AppointmentResult(
         Instant opensAt = appointment.confirmationOpensAt();
         Instant askedAt = opensAt != null && !opensAt.isAfter(now) ? opensAt : null;
         AppointmentStatus result = status == AppointmentStatus.CONFIRMED ? null : status;
+        Long partnerUserId = appointment.getProposerUserId().equals(viewerId)
+                ? appointment.getReceiverUserId()
+                : appointment.getProposerUserId();
+        ConfirmationReply partnerReply = appointment.replyOf(partnerUserId).orElse(null);
+        NotMetReason partnerNotMetReason = partnerReply != null && partnerReply.answer() == ConfirmationAnswer.NOT_MET
+                ? partnerReply.notMetReason()
+                : null;
         // Todo: 3일 무응답 자동 완료(F-03-1)가 생기면 자동 완료 여부 반영
         return new ConfirmationSummary(askedAt, result, false,
                 appointment.replyOf(viewerId).map(ConfirmationReply::answer).orElse(null),
-                appointment.getResolvedAt());
+                appointment.getResolvedAt(), partnerNotMetReason,
+                askedAt == null ? null : appointment.autoCompletionAt());
     }
 
     /**
