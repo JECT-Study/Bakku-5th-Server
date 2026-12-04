@@ -7,6 +7,8 @@ import com.ject.chat.application.dto.ChatLeaveExchangeAction;
 import com.ject.chat.application.dto.ChatLeaveExchangeResult;
 import com.ject.chat.application.dto.ChatMemberInfo;
 import com.ject.chat.application.dto.ChatMemberRestriction;
+import com.ject.chat.application.dto.ChatMemberUsageStatus;
+import com.ject.chat.application.dto.ChatNoShowSummary;
 import com.ject.chat.application.dto.ChatRoomAccessStatus;
 import com.ject.chat.application.dto.ChatRoomDetailResult;
 import com.ject.chat.application.dto.ChatRoomLeaveImpact;
@@ -27,6 +29,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -110,6 +113,28 @@ class GetChatRoomDetailHandlerTest {
         assertEquals(117L, result.myLastReadMessageId());
         assertEquals(ChatRoomAccessStatus.OPEN, result.status());
         assertNull(result.inputDisabledReason());
+    }
+
+    @Test
+    @DisplayName("CH-2는 viewer 본인의 이용 상태만 한 번 조립하고 상대 상태는 조회하지 않는다")
+    void handle_returnsOnlyViewerUsageStatus() {
+        Instant restrictedUntil = Instant.parse("2026-12-12T03:00:00Z");
+        memberPort.usageStatus = new ChatMemberUsageStatus(new ChatNoShowSummary(2, 1), 3, restrictedUntil);
+
+        ChatRoomDetailResult result = handler.handle(new GetChatRoomDetailQuery(ROOM_ID, VIEWER_ID));
+
+        assertEquals(new ChatMemberUsageStatus(new ChatNoShowSummary(2, 1), 3, restrictedUntil),
+                result.memberUsageStatus());
+        assertEquals(List.of(VIEWER_ID), memberPort.usageStatusRequestedMemberIds);
+        assertEquals(COUNTERPART_ID, result.counterpart().userId());
+    }
+
+    @Test
+    @DisplayName("CH-2는 기록과 현재 제한이 없으면 0과 null 이용 상태를 유지한다")
+    void handle_returnsEmptyUsageStatus() {
+        ChatRoomDetailResult result = handler.handle(new GetChatRoomDetailQuery(ROOM_ID, VIEWER_ID));
+
+        assertEquals(new ChatMemberUsageStatus(new ChatNoShowSummary(0, 0), 0, null), result.memberUsageStatus());
     }
 
     @Test
@@ -231,6 +256,8 @@ class GetChatRoomDetailHandlerTest {
         boolean blocked;
         boolean viewerRestricted;
         boolean counterpartRestricted;
+        ChatMemberUsageStatus usageStatus = new ChatMemberUsageStatus(new ChatNoShowSummary(0, 0), 0, null);
+        List<Long> usageStatusRequestedMemberIds = new ArrayList<>();
         @Override public ChatMemberInfo getSummary(Long memberId) { return counterpart; }
         @Override public List<ChatMemberInfo> getSummaries(Collection<Long> memberIds) {
             return List.of(counterpart);
@@ -239,6 +266,10 @@ class GetChatRoomDetailHandlerTest {
         @Override public List<Long> getBlockRelatedMemberIds(Long memberId) { return List.of(); }
         @Override public ChatMemberRestriction getRestriction(Long memberId) {
             return new ChatMemberRestriction(memberId.equals(VIEWER_ID) ? viewerRestricted : counterpartRestricted);
+        }
+        @Override public ChatMemberUsageStatus getUsageStatus(Long memberId) {
+            usageStatusRequestedMemberIds.add(memberId);
+            return usageStatus;
         }
     }
 

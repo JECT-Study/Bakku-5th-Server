@@ -2,11 +2,16 @@ package com.ject.chat.infrastructure.adapter;
 
 import com.ject.chat.application.dto.ChatMemberInfo;
 import com.ject.chat.application.dto.ChatMemberRestriction;
+import com.ject.chat.application.dto.ChatMemberUsageStatus;
+import com.ject.chat.application.dto.ChatNoShowSummary;
 import com.ject.chat.application.port.ChatMemberPort;
 import com.ject.user.application.dto.MemberSummary;
+import com.ject.user.application.dto.MemberUsageStatus;
+import com.ject.user.application.dto.NoShowSummary;
 import com.ject.user.application.query.BlockRelationQuery;
 import com.ject.user.application.query.MemberRestrictionQuery;
 import com.ject.user.application.query.MemberSummaryQuery;
+import com.ject.user.application.query.MemberUsageStatusQuery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -23,6 +28,7 @@ public class ChatMemberAdapter implements ChatMemberPort {
     private final MemberSummaryQuery memberSummaryQuery;
     private final BlockRelationQuery blockRelationQuery;
     private final MemberRestrictionQuery memberRestrictionQuery;
+    private final MemberUsageStatusQuery memberUsageStatusQuery;
 
     @Override
     public ChatMemberInfo getSummary(Long memberId) {
@@ -55,7 +61,21 @@ public class ChatMemberAdapter implements ChatMemberPort {
         return new ChatMemberRestriction(memberRestrictionQuery.getRestriction(memberId).restricted());
     }
 
+    @Override
+    public ChatMemberUsageStatus getUsageStatus(Long memberId) {
+        return toChatMemberUsageStatus(memberUsageStatusQuery.getUsageStatus(memberId));
+    }
+
     private static ChatMemberInfo toChatMemberInfo(MemberSummary summary) {
         return new ChatMemberInfo(summary.userId(), summary.nickname(), summary.completedCount(), summary.withdrawn());
+    }
+
+    private static ChatMemberUsageStatus toChatMemberUsageStatus(MemberUsageStatus usageStatus) {
+        NoShowSummary noShow = usageStatus.noShow();
+        return new ChatMemberUsageStatus(
+                new ChatNoShowSummary(noShow.confirmedCount(), noShow.pendingCount()),
+                usageStatus.warningCount(),
+                usageStatus.restrictedUntil()
+        );
     }
 }

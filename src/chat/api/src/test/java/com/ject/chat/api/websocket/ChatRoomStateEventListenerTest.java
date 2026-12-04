@@ -175,7 +175,7 @@ class ChatRoomStateEventListenerTest {
                     counterpartLeft ? ChatRoomAccessStatus.READ_ONLY : ChatRoomAccessStatus.OPEN,
                     counterpartLeft ? ChatInputDisabledReason.COUNTERPART_LEFT : null,
                     new CounterpartDetail(counterpartLeft ? 101L : 202L, "상대", 3, counterpartLeft),
-                    true, ChatRoomLeaveImpact.NONE, 117L);
+                    true, ChatRoomLeaveImpact.NONE, 117L, usageStatus());
         }
         if (query instanceof GetChatTotalUnreadCountQuery) {
             return 4;
@@ -194,7 +194,11 @@ class ChatRoomStateEventListenerTest {
                 counterpartLeft ? ChatRoomAccessStatus.READ_ONLY : ChatRoomAccessStatus.OPEN,
                 counterpartLeft ? ChatInputDisabledReason.COUNTERPART_LEFT : null,
                 new CounterpartDetail(counterpartLeft ? 101L : 202L, "상대", 3, counterpartLeft),
-                true, ChatRoomLeaveImpact.NONE, 117L);
+                true, ChatRoomLeaveImpact.NONE, 117L, usageStatus());
+    }
+
+    private static ChatMemberUsageStatus usageStatus() {
+        return new ChatMemberUsageStatus(new ChatNoShowSummary(0, 0), 0, null);
     }
 
     private static ChatRoomRealtimeDeliveryResult realtime(Long viewerId) {

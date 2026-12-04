@@ -1,6 +1,8 @@
 package com.ject.chat.api.controller.api;
 
 import com.ject.chat.api.dto.response.LeaveChatRoomResponse;
+import com.ject.chat.api.dto.response.ChatRoomResponse;
+import com.ject.chat.api.dto.response.NoShowSummaryResponse;
 import com.ject.common.web.auth.LoginMember;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -45,7 +47,24 @@ class ChatRoomSwaggerContractTest {
         );
     }
 
+    @Test
+    @DisplayName("CH-2 Swagger는 본인 이용 상태와 노쇼 하위 필드를 설명한다")
+    void chatRoom_documentsMemberUsageStatusFields() throws Exception {
+        assertAll(Arrays.stream(ChatRoomResponse.class.getRecordComponents())
+                .map(component -> schemaDescriptionIsPresent(ChatRoomResponse.class, component)));
+        assertAll(Arrays.stream(NoShowSummaryResponse.class.getRecordComponents())
+                .map(component -> schemaDescriptionIsPresent(NoShowSummaryResponse.class, component)));
+        assertTrue(schemaDescription(ChatRoomResponse.class, "noShow").contains("내 노쇼"));
+        assertTrue(schemaDescription(ChatRoomResponse.class, "warningCount").contains("경고"));
+        assertTrue(schemaDescription(ChatRoomResponse.class, "restrictedUntil").contains("제한"));
+    }
+
     private org.junit.jupiter.api.function.Executable schemaDescriptionIsPresent(RecordComponent component) {
+        return schemaDescriptionIsPresent(LeaveChatRoomResponse.class, component);
+    }
+
+    private org.junit.jupiter.api.function.Executable schemaDescriptionIsPresent(Class<?> responseType,
+                                                                                  RecordComponent component) {
         return () -> {
             Schema schema = component.getAccessor().getAnnotation(Schema.class);
             assertTrue(schema != null && !schema.description().isBlank(),
@@ -54,7 +73,11 @@ class ChatRoomSwaggerContractTest {
     }
 
     private String schemaDescription(String componentName) throws NoSuchMethodException {
-        Schema schema = LeaveChatRoomResponse.class.getDeclaredMethod(componentName).getAnnotation(Schema.class);
+        return schemaDescription(LeaveChatRoomResponse.class, componentName);
+    }
+
+    private String schemaDescription(Class<?> responseType, String componentName) throws NoSuchMethodException {
+        Schema schema = responseType.getDeclaredMethod(componentName).getAnnotation(Schema.class);
         assertNotNull(schema);
         return schema.description();
     }

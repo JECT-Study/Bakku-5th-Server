@@ -21,7 +21,7 @@ class ChatRoomStateDataTest {
         ChatRoomDetailResult detail = new ChatRoomDetailResult(5L, 1L,
                 ChatRoomAccessStatus.READ_ONLY, ChatInputDisabledReason.COUNTERPART_LEFT,
                 new CounterpartDetail(202L, "상대", 3, true), false,
-                ChatRoomLeaveImpact.COMPLETE_EXCHANGE, 117L);
+                ChatRoomLeaveImpact.COMPLETE_EXCHANGE, 117L, usageStatus());
 
         ChatRoomStateData data = ChatRoomStateData.from(detail,
                 ChatRoomStateReason.PARTICIPANT_STATUS_CHANGED);
@@ -39,12 +39,15 @@ class ChatRoomStateDataTest {
         ChatRoomDetailResult detail = new ChatRoomDetailResult(5L, 1L,
                 ChatRoomAccessStatus.OPEN, null,
                 new CounterpartDetail(202L, "상대", 3, false), true,
-                ChatRoomLeaveImpact.NONE, null);
+                ChatRoomLeaveImpact.NONE, null, usageStatus());
 
         ChatRoomStateData data = ChatRoomStateData.from(detail, ChatRoomStateReason.NOTIFICATION_CHANGED);
 
         assertEquals(RoomStatus.OPEN, data.status());
         assertNull(data.inputDisabledReason());
         assertEquals(LeaveImpact.NONE, data.leaveImpact());
+    }
+    private static ChatMemberUsageStatus usageStatus() {
+        return new ChatMemberUsageStatus(new ChatNoShowSummary(0, 0), 0, null);
     }
 }
