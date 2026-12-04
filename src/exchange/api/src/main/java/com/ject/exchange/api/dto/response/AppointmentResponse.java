@@ -5,6 +5,7 @@ import com.ject.exchange.api.dto.enums.AppointmentStatus;
 import com.ject.exchange.api.dto.enums.AppointmentTimeType;
 import com.ject.exchange.api.dto.enums.ConfirmationAnswer;
 import com.ject.exchange.api.dto.enums.ConfirmationResult;
+import com.ject.exchange.api.dto.enums.NotMetReason;
 import com.ject.exchange.application.dto.dto.AppointmentResult;
 import com.ject.exchange.application.dto.dto.ConfirmationSummary;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -99,7 +100,9 @@ public record AppointmentResponse(
                 EnumMapper.map(confirmation.result(), ConfirmationResult.class),
                 confirmation.autoCompleted(),
                 EnumMapper.map(confirmation.myAnswer(), ConfirmationAnswer.class),
-                toSeoul(confirmation.resolvedAt()));
+                toSeoul(confirmation.resolvedAt()),
+                EnumMapper.map(confirmation.partnerNotMetReason(), NotMetReason.class),
+                toSeoul(confirmation.reasonDeadlineAt()));
     }
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
