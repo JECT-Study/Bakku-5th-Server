@@ -56,20 +56,23 @@ public class OpsAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
         Instant requestedAt = serviceTime.now();
+        // 예외가 밖으로 나가면 컨테이너가 그 뒤에 500을 쓰므로, 응답 상태를 지금 읽으면 200으로 남는다
+        int status = HttpStatus.INTERNAL_SERVER_ERROR.value();
         try {
             chain.doFilter(request, response);
+            status = response.getStatus();
         } finally {
-            record(actor, request, response, requestedAt);
+            record(actor, request, status, requestedAt);
         }
     }
 
     /**
      * 열람 기록이 없어도 이미 끝난 조치를 되돌릴 수는 없어, 실패는 로그로만 남긴다.
      */
-    private void record(String actor, HttpServletRequest request, HttpServletResponse response, Instant requestedAt) {
+    private void record(String actor, HttpServletRequest request, int status, Instant requestedAt) {
         try {
             opsAccessLogService.record(new OpsAccess(actor, request.getMethod(), request.getRequestURI(),
-                    request.getQueryString(), response.getStatus(), requestedAt));
+                    request.getQueryString(), status, requestedAt));
         } catch (RuntimeException e) {
             log.error("운영 전용 경로 열람 기록 실패. actor={}, {} {}", actor, request.getMethod(),
                     request.getRequestURI(), e);

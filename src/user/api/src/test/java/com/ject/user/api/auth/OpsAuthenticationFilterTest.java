@@ -1,6 +1,8 @@
 package com.ject.user.api.auth;
 
 import com.ject.common.core.time.ServiceTime;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
 import com.ject.user.application.dto.OpsAccess;
 import com.ject.user.application.service.OpsAccessLogService;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +22,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OpsAuthenticationFilterTest {
@@ -94,6 +97,24 @@ class OpsAuthenticationFilterTest {
 
         assertNull(chain.getRequest());
         assertEquals(404, response.getStatus());
+    }
+
+    @Test
+    @DisplayName("처리가 예외로 끝나면 컨테이너가 쓸 500으로 남긴다")
+    void recordsServerErrorWhenHandlerThrows() {
+        // given
+        MockHttpServletRequest request = request(KEY);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain throwing = (req, res) -> {
+            throw new ServletException("처리 실패");
+        };
+
+        // when
+        assertThrows(ServletException.class,
+                () -> filter(Map.of(KEY, "채영")).doFilter(request, response, throwing));
+
+        // then
+        assertEquals(500, recorded.getFirst().status());
     }
 
     @Test
