@@ -3,6 +3,8 @@ package com.ject.chat.application.service;
 import com.ject.chat.application.dto.ChatAppointmentExchange;
 import com.ject.chat.application.event.ChatMessageChangeType;
 import com.ject.chat.application.event.ChatMessageChanged;
+import com.ject.chat.application.event.ChatRoomStateChangeReason;
+import com.ject.chat.application.event.ChatRoomStateChanged;
 import com.ject.chat.application.port.ChatTimelineExchangePort;
 import com.ject.chat.domain.domain.chatroom.ChatParticipant;
 import com.ject.chat.domain.domain.chatroom.ChatRoom;
@@ -104,24 +106,35 @@ public class ChatTimelineMessageService {
         allRoomIds.add(roomId);
         lockRooms(allRoomIds, event.appointmentId());
 
+        Set<Long> changedRoomIds = new LinkedHashSet<>();
         String confirmedKey = "appointment:" + event.appointmentId() + ":confirmed:room:" + roomId
                 + ":proposal-updated";
-        updateProposalCard(roomId, event.appointmentId(), confirmedKey, event.occurredAt());
+        if (updateProposalCard(roomId, event.appointmentId(), confirmedKey, event.occurredAt())) {
+            changedRoomIds.add(roomId);
+        }
         String createdKey = "appointment:" + event.appointmentId() + ":confirmed:room:" + roomId
                 + ":confirmed-card-created";
-        createCardIfAbsent(roomId, CardType.APPOINTMENT_CONFIRMED, event.appointmentId(), createdKey);
+        if (createCardIfAbsent(roomId, CardType.APPOINTMENT_CONFIRMED, event.appointmentId(), createdKey)) {
+            changedRoomIds.add(roomId);
+        }
 
         for (Map.Entry<Long, Long> entry : rejectedRoomIdByAppointmentId.entrySet()) {
             Long rejectedAppointmentId = entry.getKey();
             Long rejectedRoomId = entry.getValue();
             String updateKey = "appointment:" + event.appointmentId() + ":confirmed:auto-rejected:"
                     + rejectedAppointmentId + ":room:" + rejectedRoomId + ":proposal-updated";
-            updateProposalCard(rejectedRoomId, rejectedAppointmentId, updateKey, event.occurredAt());
+            if (updateProposalCard(rejectedRoomId, rejectedAppointmentId, updateKey, event.occurredAt())) {
+                changedRoomIds.add(rejectedRoomId);
+            }
             String reservedKey = "appointment:" + event.appointmentId() + ":confirmed:auto-rejected:"
                     + rejectedAppointmentId + ":room:" + rejectedRoomId + ":reserved-elsewhere-created";
-            createSystemIfAbsent(rejectedRoomId, SystemMessageCode.APPOINTMENT_RESERVED_ELSEWHERE,
-                    APPOINTMENT_RESERVED_ELSEWHERE_TEXT, null, null, reservedKey);
+            if (createSystemIfAbsent(rejectedRoomId, SystemMessageCode.APPOINTMENT_RESERVED_ELSEWHERE,
+                    APPOINTMENT_RESERVED_ELSEWHERE_TEXT, null, null, reservedKey)) {
+                changedRoomIds.add(rejectedRoomId);
+            }
         }
+
+        publishRoomStateChanged(changedRoomIds, ChatRoomStateChangeReason.APPOINTMENT_CHANGED);
     }
 
     /**
@@ -160,18 +173,25 @@ public class ChatTimelineMessageService {
         allRoomIds.add(roomId);
         lockRooms(allRoomIds, event.appointmentId());
 
+        Set<Long> changedRoomIds = new LinkedHashSet<>();
         String source = event.source().name().toLowerCase();
         String key = "appointment:" + event.appointmentId() + ":" + source + ":room:" + roomId
                 + ":canceled-message-created";
-        createSystemIfAbsent(roomId, SystemMessageCode.APPOINTMENT_CANCELED, APPOINTMENT_CANCELED_TEXT, null, null,
-                key);
+        if (createSystemIfAbsent(roomId, SystemMessageCode.APPOINTMENT_CANCELED, APPOINTMENT_CANCELED_TEXT, null,
+                null, key)) {
+            changedRoomIds.add(roomId);
+        }
 
         for (Long otherRoomId : otherRoomIds) {
             String reopenedKey = "appointment:" + event.appointmentId() + ":" + source + ":reopened:room:"
                     + otherRoomId + ":message-created";
-            createSystemIfAbsent(otherRoomId, SystemMessageCode.APPOINTMENT_REOPENED, APPOINTMENT_REOPENED_TEXT,
-                    null, null, reopenedKey);
+            if (createSystemIfAbsent(otherRoomId, SystemMessageCode.APPOINTMENT_REOPENED, APPOINTMENT_REOPENED_TEXT,
+                    null, null, reopenedKey)) {
+                changedRoomIds.add(otherRoomId);
+            }
         }
+
+        publishRoomStateChanged(changedRoomIds, ChatRoomStateChangeReason.APPOINTMENT_CHANGED);
     }
 
     /**
@@ -186,15 +206,22 @@ public class ChatTimelineMessageService {
         allRoomIds.add(roomId);
         lockRooms(allRoomIds, event.exchangeId());
 
+        Set<Long> changedRoomIds = new LinkedHashSet<>();
         String cardKey = "exchange:" + event.exchangeId() + ":completed:room:" + roomId + ":card-created";
-        createCardIfAbsent(roomId, CardType.EXCHANGE_COMPLETED, event.exchangeId(), cardKey);
+        if (createCardIfAbsent(roomId, CardType.EXCHANGE_COMPLETED, event.exchangeId(), cardKey)) {
+            changedRoomIds.add(roomId);
+        }
 
         for (Long otherRoomId : otherRoomIds) {
             String key = "exchange:" + event.exchangeId() + ":completed:other:room:" + otherRoomId
                     + ":message-created";
-            createSystemIfAbsent(otherRoomId, SystemMessageCode.OTHER_EXCHANGE_COMPLETED,
-                    OTHER_EXCHANGE_COMPLETED_TEXT, null, null, key);
+            if (createSystemIfAbsent(otherRoomId, SystemMessageCode.OTHER_EXCHANGE_COMPLETED,
+                    OTHER_EXCHANGE_COMPLETED_TEXT, null, null, key)) {
+                changedRoomIds.add(otherRoomId);
+            }
         }
+
+        publishRoomStateChanged(changedRoomIds, ChatRoomStateChangeReason.EXCHANGE_STATE_CHANGED);
     }
 
     /**
@@ -224,20 +251,27 @@ public class ChatTimelineMessageService {
         allRoomIds.addAll(attachedOnlyRoomIds);
         Map<Long, ChatRoom> lockedRooms = lockRooms(allRoomIds, event.postId());
 
+        Set<Long> changedRoomIds = new LinkedHashSet<>();
         for (Long roomId : targetRoomIds) {
             String key = "post:" + event.postId() + ":updated:" + event.updatedAt() + ":room:" + roomId
                     + ":message-created";
-            createSystemIfAbsent(roomId, SystemMessageCode.TARGET_POST_UPDATED, TARGET_POST_UPDATED_TEXT,
-                    SystemLinkType.POST, event.postId(), key);
+            if (createSystemIfAbsent(roomId, SystemMessageCode.TARGET_POST_UPDATED, TARGET_POST_UPDATED_TEXT,
+                    SystemLinkType.POST, event.postId(), key)) {
+                changedRoomIds.add(roomId);
+            }
             notifyPostUpdated(lockedRooms.get(roomId), event);
         }
         for (Long roomId : attachedOnlyRoomIds) {
             String key = "post:" + event.postId() + ":updated:" + event.updatedAt() + ":attached:room:" + roomId
                     + ":message-created";
-            createSystemIfAbsent(roomId, SystemMessageCode.ATTACHED_POST_UPDATED, ATTACHED_POST_UPDATED_TEXT,
-                    SystemLinkType.POST, event.postId(), key);
+            if (createSystemIfAbsent(roomId, SystemMessageCode.ATTACHED_POST_UPDATED, ATTACHED_POST_UPDATED_TEXT,
+                    SystemLinkType.POST, event.postId(), key)) {
+                changedRoomIds.add(roomId);
+            }
             notifyPostUpdated(lockedRooms.get(roomId), event);
         }
+
+        publishRoomStateChanged(changedRoomIds, ChatRoomStateChangeReason.POST_UPDATED);
     }
 
     /**
@@ -255,20 +289,27 @@ public class ChatTimelineMessageService {
         allRoomIds.addAll(attachedOnlyRoomIds);
         Map<Long, ChatRoom> lockedRooms = lockRooms(allRoomIds, event.postId());
 
+        Set<Long> changedRoomIds = new LinkedHashSet<>();
         for (Long roomId : targetRoomIds) {
             String key = "post:" + event.postId() + ":deleted:" + event.deletedAt() + ":room:" + roomId
                     + ":message-created";
-            createSystemIfAbsent(roomId, SystemMessageCode.TARGET_POST_DELETED, TARGET_POST_DELETED_TEXT, null,
-                    null, key);
+            if (createSystemIfAbsent(roomId, SystemMessageCode.TARGET_POST_DELETED, TARGET_POST_DELETED_TEXT, null,
+                    null, key)) {
+                changedRoomIds.add(roomId);
+            }
             notifyPostDeleted(lockedRooms.get(roomId), event, NotificationType.POST_DELETED);
         }
         for (Long roomId : attachedOnlyRoomIds) {
             String key = "post:" + event.postId() + ":deleted:" + event.deletedAt() + ":attached:room:" + roomId
                     + ":message-created";
-            createSystemIfAbsent(roomId, SystemMessageCode.ATTACHED_POST_DELETED, ATTACHED_POST_DELETED_TEXT, null,
-                    null, key);
+            if (createSystemIfAbsent(roomId, SystemMessageCode.ATTACHED_POST_DELETED, ATTACHED_POST_DELETED_TEXT, null,
+                    null, key)) {
+                changedRoomIds.add(roomId);
+            }
             notifyPostDeleted(lockedRooms.get(roomId), event, NotificationType.ATTACHED_ITEM_DELETED);
         }
+
+        publishRoomStateChanged(changedRoomIds, ChatRoomStateChangeReason.POST_UPDATED);
     }
 
     /**
@@ -379,45 +420,53 @@ public class ChatTimelineMessageService {
 
     /**
      * 카드 자연키(chatRoomId, cardType, targetId)와 server event key가 모두 없을 때만 새 카드를 만든다.
-     * 호출 전에 대상 방이 이미 잠겨 있어 같은 key의 동시 저장이 직렬화된다
+     * 호출 전에 대상 방이 이미 잠겨 있어 같은 key의 동시 저장이 직렬화된다. 실제로 저장했으면 true (#277
+     * 상태 변경 이벤트 대상 방 판정에 쓰인다)
      */
-    private void createCardIfAbsent(Long roomId, CardType cardType, Long targetId, String serverEventKey) {
+    private boolean createCardIfAbsent(Long roomId, CardType cardType, Long targetId, String serverEventKey) {
         if (chatMessageRepository.findByServerEventKey(serverEventKey).isPresent()) {
-            return;
+            return false;
         }
         if (chatMessageRepository.findCard(roomId, cardType, targetId).isPresent()) {
-            return;
+            return false;
         }
         ChatMessage card = ChatMessage.createCard(roomId, new CardContent(cardType, targetId), serverEventKey);
         publishCreated(chatMessageRepository.save(card));
+        return true;
     }
 
     /**
      * 같은 source event key가 이미 반영됐으면 no-op이고, 제안 카드가 없으면 데이터 불일치로 명시적 실패한다
-     * (AC-3, AC-4). 호출 전에 대상 방이 이미 잠겨 있어 같은 key의 동시 처리가 직렬화된다
+     * (AC-3, AC-4). 호출 전에 대상 방이 이미 잠겨 있어 같은 key의 동시 처리가 직렬화된다. 실제로 갱신했으면
+     * true (#277 상태 변경 이벤트 대상 방 판정에 쓰인다)
      */
-    private void updateProposalCard(Long roomId, Long appointmentId, String serverEventKey, Instant occurredAt) {
+    private boolean updateProposalCard(Long roomId, Long appointmentId, String serverEventKey, Instant occurredAt) {
         if (chatMessageRepository.findByServerEventKey(serverEventKey).isPresent()) {
-            return;
+            return false;
         }
         ChatMessage card = chatMessageRepository.findCard(roomId, CardType.APPOINTMENT_PROPOSAL, appointmentId)
                 .orElseThrow(() -> new IllegalStateException(
                         "갱신할 제안 카드가 없습니다. chatRoomId=" + roomId + ", appointmentId=" + appointmentId));
         if (serverEventKey.equals(card.getServerEventKey())) {
-            return;
+            return false;
         }
         ChatMessage updated = card.updateCardTransition(serverEventKey, occurredAt);
         publishUpdated(chatMessageRepository.save(updated));
+        return true;
     }
 
-    private void createSystemIfAbsent(Long roomId, SystemMessageCode code, String text, SystemLinkType linkType,
-                                       Long linkId, String serverEventKey) {
+    /**
+     * 실제로 저장했으면 true (#277 상태 변경 이벤트 대상 방 판정에 쓰인다)
+     */
+    private boolean createSystemIfAbsent(Long roomId, SystemMessageCode code, String text, SystemLinkType linkType,
+                                          Long linkId, String serverEventKey) {
         if (chatMessageRepository.findByServerEventKey(serverEventKey).isPresent()) {
-            return;
+            return false;
         }
         ChatMessage message = ChatMessage.createSystem(roomId, new SystemContent(code, text, linkType, linkId),
                 serverEventKey);
         publishCreated(chatMessageRepository.save(message));
+        return true;
     }
 
     private void publishCreated(ChatMessage saved) {
@@ -426,5 +475,16 @@ public class ChatTimelineMessageService {
 
     private void publishUpdated(ChatMessage saved) {
         eventPublisher.publishEvent(new ChatMessageChanged(saved.getId(), ChatMessageChangeType.UPDATED));
+    }
+
+    /**
+     * 카드·시스템 메시지 저장·갱신이 실제로 일어난 방만 모아 #277 {@link ChatRoomStateChanged}를 한 번
+     * 발행한다. 변경된 방이 없으면(전체 no-op) 발행하지 않는다 (AC-6)
+     */
+    private void publishRoomStateChanged(Set<Long> changedRoomIds, ChatRoomStateChangeReason reason) {
+        if (changedRoomIds.isEmpty()) {
+            return;
+        }
+        eventPublisher.publishEvent(new ChatRoomStateChanged(List.copyOf(changedRoomIds), reason));
     }
 }
