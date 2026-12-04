@@ -1,5 +1,6 @@
 package com.ject.notification.infrastructure.persistence.mapper;
 
+import com.ject.common.event.notification.NotificationTargetType;
 import com.ject.notification.application.port.NotificationRepository;
 import com.ject.notification.domain.domain.Notification;
 import com.ject.notification.infrastructure.persistence.entity.NotificationJpaEntity;
@@ -76,6 +77,11 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
     @Override
     public long deleteOlderThan(Instant createdBefore, int limit) {
         return notificationJpaRepository.deleteOlderThan(createdBefore, limit);
+    }
+
+    @Override
+    public long deleteByTarget(Long receiverId, NotificationTargetType targetType, Long targetId) {
+        return notificationJpaRepository.deleteByTarget(receiverId, targetType, targetId);
     }
 
     private static NotificationJpaEntity toEntity(Notification notification) {

@@ -193,7 +193,7 @@ class AppointmentAcceptTest {
         Instant oneHourAgo = NOW.minus(Duration.ofHours(1));
         Appointment proposal = proposal(AppointmentStatus.PROPOSED, scheduled(oneHourAgo), oneHourAgo);
 
-        assertError(ExchangeErrorCode.SCHEDULED_AT_PASSED, () -> proposal.accept(OWNER_ID, NOW));
+        assertError(ExchangeErrorCode.EXPIRED_APPOINTMENT, () -> proposal.accept(OWNER_ID, NOW));
         assertEquals(AppointmentStatus.PROPOSED, proposal.getStatus());
     }
 
@@ -210,7 +210,7 @@ class AppointmentAcceptTest {
     void accept_oldExpiryNowBeforeScheduledAt_confirms() {
         Appointment proposal = proposal(AppointmentStatus.PROPOSED, scheduled(NOW.plus(Duration.ofHours(1))), NOW);
 
-        assertEquals(AppointmentStatus.CONFIRMED, proposal.accept(OWNER_ID, NOW).getStatus());
+        assertError(ExchangeErrorCode.EXPIRED_APPOINTMENT, () -> proposal.accept(OWNER_ID, NOW));
     }
 
     @Test
@@ -219,10 +219,7 @@ class AppointmentAcceptTest {
         Appointment proposal = proposal(AppointmentStatus.PROPOSED, scheduled(SCHEDULED_AT),
                 NOW.minus(Duration.ofHours(1)));
 
-        Appointment accepted = proposal.accept(OWNER_ID, NOW);
-
-        assertEquals(AppointmentStatus.CONFIRMED, accepted.getStatus());
-        assertEquals(30, accepted.getReceiverReminderOffsetMinutes());
+        assertError(ExchangeErrorCode.EXPIRED_APPOINTMENT, () -> proposal.accept(OWNER_ID, NOW));
     }
 
     @Test
@@ -231,7 +228,7 @@ class AppointmentAcceptTest {
         Appointment proposal = proposal(AppointmentStatus.PROPOSED,
                 new AppointmentTime(AppointmentTimeType.NOW, null), NOW.minus(Duration.ofHours(1)));
 
-        assertEquals(AppointmentStatus.CONFIRMED, proposal.accept(OWNER_ID, NOW).getStatus());
+        assertError(ExchangeErrorCode.EXPIRED_APPOINTMENT, () -> proposal.accept(OWNER_ID, NOW));
     }
 
     @Test

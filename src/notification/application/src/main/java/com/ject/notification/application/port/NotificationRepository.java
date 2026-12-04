@@ -1,5 +1,6 @@
 package com.ject.notification.application.port;
 
+import com.ject.common.event.notification.NotificationTargetType;
 import com.ject.notification.domain.domain.Notification;
 
 import java.time.Instant;
@@ -58,4 +59,12 @@ public interface NotificationRepository {
      * @return 이번에 지운 수
      */
     long deleteOlderThan(Instant createdBefore, int limit);
+
+    /**
+     * 받은 사람의 알림 중 이동 대상이 같은 알림을 모두 지운다. 채팅방을 나가면 그 방 알림을 지우는 데 쓴다 (X-01-1).
+     * 보관 기간은 보지 않는다. 기간이 지난 알림은 어차피 목록에 나오지 않고 배치가 지운다.
+     *
+     * @return 이번에 지운 수
+     */
+    long deleteByTarget(Long receiverId, NotificationTargetType targetType, Long targetId);
 }

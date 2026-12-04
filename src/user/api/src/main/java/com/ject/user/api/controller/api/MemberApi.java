@@ -48,7 +48,7 @@ public interface MemberApi {
                     + "매너 지표는 숫자(mannerScore)와 구간 이름(mannerTier)을 함께 주고, 교환 0회면 둘 다 null입니다. "
                     + "경고 횟수(warningCount)는 신고가 경고로 처리된 누적 건수이고, 경고가 취소되면 줄어듭니다. "
                     + "이용 제한 해제 일시(restrictedUntil)는 제한 중일 때만 주고, 제한이 끝났거나 이용 중이면 null입니다. "
-                    + "노쇼(noShow)는 아직 구현 전이라 null입니다. "
+                    + "노쇼(noShow)는 인정 N회 · 확인 중 N건입니다. "
                     + "받은 후기(receivedReviews)는 출시 후라 null입니다. "
                     + "에러: MEMBER_201 회원 없음 → 기기 로그인 정보 삭제 후 로그인 화면")
     @GetMapping("/me")
@@ -92,10 +92,13 @@ public interface MemberApi {
             @LoginMember Long memberId,
             @Parameter(description = "회원 ID") @PathVariable("userId") Long userId);
 
-    @Operation(summary = "MB-8 내 노쇼 기록 (stub)",
-            description = "본인만 보는 노쇼 기록입니다. 건마다 약속 일시 · 장소 · 상대 닉네임 · 처리 상태를 보여줍니다. 신고자가 쓴 추가 설명은 보여주지 않습니다.")
+    @Operation(summary = "MB-8 내 노쇼 기록",
+            description = "본인만 보는 노쇼 기록입니다. 건마다 약속 일시 · 장소 · 상대 닉네임 · 처리 상태를 보여줍니다. 신고자가 쓴 추가 설명은 보여주지 않습니다. "
+                    + "처리 상태는 PENDING(확인 중) · CONFIRMED(인정) · DISMISSED(기각)이고, 아직 운영자가 보지 않은 건은 noShowId가 null입니다. "
+                    + "약속이 늦은 순이고, 일시를 정하지 않은 약속은 뒤에 옵니다.")
     @GetMapping("/me/no-shows")
     ApiResponse<CursorPageResponse<NoShowResponse>> getNoShows(
+            @LoginMember Long memberId,
             @Parameter(description = "이전 응답의 nextCursor. 첫 요청은 생략")
             @RequestParam(value = "cursor", required = false) String cursor,
             @Parameter(description = "1~50, 기본 20")

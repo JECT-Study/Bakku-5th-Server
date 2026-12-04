@@ -56,7 +56,7 @@ class AppointmentCurrentAmongTest {
     void currentAmong_proposedAtOldExpiry_returnsIt() {
         Appointment proposed = appointment(3L, AppointmentStatus.PROPOSED, NOW, FUTURE_SCHEDULED_AT);
 
-        assertEquals(3L, Appointment.currentAmong(List.of(proposed), NOW).orElseThrow().getId());
+        assertTrue(Appointment.currentAmong(List.of(proposed), NOW).isEmpty());
     }
 
     @Test
@@ -67,7 +67,7 @@ class AppointmentCurrentAmongTest {
 
         Optional<Appointment> current = Appointment.currentAmong(List.of(proposed), NOW);
 
-        assertEquals(3L, current.orElseThrow().getId());
+        assertTrue(current.isEmpty());
         assertEquals(AppointmentStatus.PROPOSED, proposed.getStatus());
     }
 

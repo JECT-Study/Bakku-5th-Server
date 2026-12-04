@@ -65,13 +65,13 @@ class FakeAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
-    public boolean existsPendingProposalOnPost(Long postId, Long excludedExchangeId) {
+    public boolean existsPendingProposalOnPost(Long postId, Long excludedExchangeId, Instant now) {
         return store.values().stream()
                 .filter(appointment -> !appointment.getExchangeId().equals(excludedExchangeId))
                 .filter(appointment -> exchangeRepository.findById(appointment.getExchangeId())
                         .map(exchange -> exchange.getPostId().equals(postId))
                         .orElse(false))
-                .anyMatch(appointment -> appointment.getStatus() == AppointmentStatus.PROPOSED);
+                .anyMatch(appointment -> appointment.isPendingProposalAt(now));
     }
 
     /** 잠금은 DB에서만 의미가 있으므로 Fake는 findById와 같다. 호출 횟수만 센다. */
@@ -106,9 +106,10 @@ class FakeAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
-    public List<Appointment> findPendingProposalsInvolving(Collection<Long> postIds, Long excludedExchangeId) {
+    public List<Appointment> findPendingProposalsInvolving(Collection<Long> postIds, Long excludedExchangeId,
+                                                            Instant now) {
         return store.values().stream()
-                .filter(appointment -> appointment.getStatus() == AppointmentStatus.PROPOSED)
+                .filter(appointment -> appointment.isPendingProposalAt(now))
                 .filter(appointment -> !appointment.getExchangeId().equals(excludedExchangeId))
                 .filter(appointment -> exchangeRepository.findById(appointment.getExchangeId())
                         .map(exchange -> postIdsInvolvedIn(exchange, appointment).stream()
@@ -135,6 +136,11 @@ class FakeAppointmentRepository implements AppointmentRepository {
                 .map(Appointment::getId)
                 .sorted()
                 .toList();
+    }
+
+    @Override
+    public List<Long> findIdsByPostIdAndStatuses(Long postId, Collection<AppointmentStatus> statuses) {
+        throw new UnsupportedOperationException("API 테스트는 게시글 정리 약속 ID를 조회하지 않는다");
     }
 
     /** 교환의 글 + 약속이 고른 아이템의 원본 글. 교환 상태는 보지 않는다. */

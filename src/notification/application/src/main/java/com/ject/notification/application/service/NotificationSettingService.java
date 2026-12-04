@@ -1,6 +1,7 @@
 package com.ject.notification.application.service;
 
 import com.ject.common.core.time.ServiceTime;
+import com.ject.notification.application.contract.WishlistKeywordNotificationQuery;
 import com.ject.notification.application.dto.MarketingConsentValue;
 import com.ject.notification.application.dto.NotificationSettingView;
 import com.ject.notification.application.port.MarketingConsentPort;
@@ -21,7 +22,7 @@ import java.util.Map;
  */
 @Service
 @Transactional(readOnly = true)
-public class NotificationSettingService {
+public class NotificationSettingService implements WishlistKeywordNotificationQuery {
 
     private final NotificationSettingRepository notificationSettingRepository;
     private final MarketingConsentPort marketingConsentPort;
@@ -54,6 +55,17 @@ public class NotificationSettingService {
                     : new NotificationSettingView(type.name(), setting.isEnabled(), setting.getChangedAt()));
         }
         return views;
+    }
+
+    /**
+     * 키워드 알림 토글 상태. 위시리스트 화면(WL-1)이 칩과 함께 보여 준다.
+     */
+    @Override
+    public boolean isEnabledFor(Long memberId) {
+        return notificationSettingRepository
+                .findByMemberIdAndType(memberId, NotificationSettingType.WISHLIST_KEYWORD)
+                .map(NotificationSetting::isEnabled)
+                .orElse(true);
     }
 
     /**

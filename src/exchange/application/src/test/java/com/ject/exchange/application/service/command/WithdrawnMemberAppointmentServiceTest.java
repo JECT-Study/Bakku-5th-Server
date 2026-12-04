@@ -1,6 +1,12 @@
 package com.ject.exchange.application.service.command;
 
 import com.ject.common.event.exchange.AppointmentCanceledByMemberWithdrawal;
+import com.ject.common.event.notification.NotificationRequested;
+import com.ject.common.event.notification.NotificationTargetType;
+import com.ject.common.event.notification.NotificationType;
+import com.ject.exchange.application.dto.dto.ChatRoomNotificationSetting;
+import com.ject.exchange.application.dto.dto.PostInfo;
+import com.ject.exchange.application.event.AppointmentNotificationEventListener;
 import com.ject.exchange.domain.domain.appointment.Appointment;
 import com.ject.exchange.domain.domain.appointment.AppointmentStatus;
 import com.ject.exchange.domain.domain.appointment.AppointmentTimeType;
@@ -15,7 +21,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -129,6 +138,52 @@ class WithdrawnMemberAppointmentServiceTest {
     }
 
     @Test
+    @DisplayName("탈퇴로 확정 약속이 취소되면 예약을 취소하고 상대에게 취소 알림을 요청한다")
+    void cancelActiveAppointments_confirmed_cancelsSchedulesAndNotifiesCounterpart() {
+        preload(CONFIRMED_EXCHANGE_ID, CONFIRMED_POST_ID, CONFIRMED_SOURCE_POST_ID,
+                CONFIRMED_APPOINTMENT_ID, AppointmentStatus.CONFIRMED,
+                WITHDRAWN_MEMBER_ID, OTHER_MEMBER_ID);
+        service.cancelActiveAppointments(WITHDRAWN_MEMBER_ID, WITHDRAWN_AT);
+        AppointmentCanceledByMemberWithdrawal event =
+                (AppointmentCanceledByMemberWithdrawal) publishedEvents.get(0);
+        publishedEvents.clear();
+        FakePostPort postPort = new FakePostPort();
+        postPort.register(new PostInfo(CONFIRMED_POST_ID, "치이카와 키링", "post/key.jpg",
+                OTHER_MEMBER_ID, PostInfo.Status.AVAILABLE));
+        FakeChatRoomPort chatRoomPort = new FakeChatRoomPort();
+        chatRoomPort.notificationSetting(CONFIRMED_EXCHANGE_ID,
+                new ChatRoomNotificationSetting(7_000L, List.of(
+                        new ChatRoomNotificationSetting.ParticipantNotificationSetting(
+                                WITHDRAWN_MEMBER_ID, true),
+                        new ChatRoomNotificationSetting.ParticipantNotificationSetting(
+                                OTHER_MEMBER_ID, true))));
+        AppointmentNotificationEventListener listener = new AppointmentNotificationEventListener(
+                appointmentRepository, exchangeRepository, postPort, chatRoomPort, publishedEvents::add,
+                new com.ject.common.core.time.ServiceTime(java.time.Clock.fixed(WITHDRAWN_AT,
+                        java.time.ZoneId.of("Asia/Seoul"))));
+
+        listener.onCanceledByMemberWithdrawal(event);
+
+        List<NotificationRequested> requests = publishedEvents.stream()
+                .map(NotificationRequested.class::cast)
+                .toList();
+        assertEquals(5, requests.size());
+        assertEquals(List.of(NotificationType.APPOINTMENT_REMINDER, NotificationType.EXCHANGE_CONFIRMATION,
+                        NotificationType.EXCHANGE_CONFIRMATION_REMINDER, NotificationType.AUTO_COMPLETE_SOON),
+                requests.stream().filter(request -> request.receiverIds().isEmpty())
+                        .map(NotificationRequested::type).toList());
+        NotificationRequested canceled = requests.stream()
+                .filter(request -> request.type() == NotificationType.APPOINTMENT_CANCELED)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(List.of(OTHER_MEMBER_ID), canceled.receiverIds());
+        assertEquals(WITHDRAWN_MEMBER_ID, canceled.senderId());
+        assertEquals(NotificationTargetType.CHAT_ROOM, canceled.target().type());
+        assertEquals(7_000L, canceled.target().id());
+        assertEquals("치이카와 키링", canceled.params().get("productName"));
+    }
+
+    @Test
     @Tag("AC:139-withdrawn-appointment-cancel-event:AC-8")
     @DisplayName("후보 조회 뒤 끝난 약속은 잠금 뒤 다시 취소하거나 이벤트를 발행하지 않는다")
     void cancelActiveAppointments_statusChangedAfterCandidateQuery_skips() {
@@ -157,6 +212,17 @@ class WithdrawnMemberAppointmentServiceTest {
         assertTrue(events.isEmpty());
         assertEquals(List.of(List.of(FINISHED_POST_ID, FINISHED_SOURCE_POST_ID)),
                 staleCandidateLockRepository.lockedPostIds());
+    }
+
+    @Test
+    @DisplayName("탈퇴 후 약속 취소는 원본 커밋과 분리된 새 트랜잭션에서 실행한다")
+    void cancelActiveAppointments_startsRequiresNewTransaction() throws NoSuchMethodException {
+        Method method = WithdrawnMemberAppointmentService.class.getDeclaredMethod(
+                "cancelActiveAppointments", Long.class, Instant.class);
+
+        Transactional annotation = method.getAnnotation(Transactional.class);
+
+        assertEquals(Propagation.REQUIRES_NEW, annotation.propagation());
     }
 
     private void preload(Long exchangeId, Long postId, Long sourcePostId, Long appointmentId,

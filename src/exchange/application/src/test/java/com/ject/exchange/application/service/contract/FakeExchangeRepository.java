@@ -50,6 +50,11 @@ class FakeExchangeRepository implements ExchangeRepository {
         return List.of();
     }
 
+    @Override
+    public List<Exchange> findActiveByPostIdOrderByCreatedAt(Long postId) {
+        return List.of();
+    }
+
     void preload(Exchange exchange) {
         store.put(exchange.getId(), exchange);
     }

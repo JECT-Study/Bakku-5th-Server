@@ -1,8 +1,10 @@
 package com.ject.user.api.controller;
 
 import com.ject.common.web.response.ApiResponse;
+import com.ject.user.api.dto.request.ConfirmNoShowRequest;
 import com.ject.user.api.dto.request.RestrictMemberRequest;
 import com.ject.user.application.service.MemberOpsService;
+import com.ject.user.application.service.NoShowOpsService;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -22,9 +24,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class OpsMemberController {
 
     private final MemberOpsService memberOpsService;
+    private final NoShowOpsService noShowOpsService;
 
-    public OpsMemberController(MemberOpsService memberOpsService) {
+    public OpsMemberController(MemberOpsService memberOpsService, NoShowOpsService noShowOpsService) {
         this.memberOpsService = memberOpsService;
+        this.noShowOpsService = noShowOpsService;
     }
 
     /**
@@ -43,6 +47,28 @@ public class OpsMemberController {
     @PostMapping("/{memberId}/ban")
     public ApiResponse<Void> ban(@PathVariable("memberId") Long memberId) {
         memberOpsService.ban(memberId);
+        return ApiResponse.success(null);
+    }
+
+    /**
+     * 노쇼 인정. 매너 지표를 10 내리고 90일 안에 2회면 7일 · 3회면 30일 이용을 제한한다 (F-06-1, P-05-02).
+     * 같은 약속을 다시 인정해도 더 깎이지 않는다.
+     */
+    @PostMapping("/{memberId}/no-show")
+    public ApiResponse<Void> confirmNoShow(@PathVariable("memberId") Long memberId,
+                                           @Valid @RequestBody ConfirmNoShowRequest request) {
+        noShowOpsService.confirm(memberId, request.appointmentId(), request.memo());
+        return ApiResponse.success(null);
+    }
+
+    /**
+     * 노쇼 인정 취소. 이의 제기가 받아들여졌을 때 매너 지표를 되돌린다 (H-03-1).
+     * 이용 제한은 함께 풀지 않으므로 필요하면 제한 해제를 따로 부른다.
+     */
+    @DeleteMapping("/{memberId}/no-show/{noShowId}")
+    public ApiResponse<Void> cancelNoShow(@PathVariable("memberId") Long memberId,
+                                          @PathVariable("noShowId") Long noShowId) {
+        noShowOpsService.cancel(memberId, noShowId);
         return ApiResponse.success(null);
     }
 

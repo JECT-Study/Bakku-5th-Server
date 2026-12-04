@@ -184,7 +184,7 @@ class AcceptAppointmentHandlerTest {
     // ---- 자동 거절 (AC-6) ----
 
     @Test
-    @DisplayName("같은 글의 다른 교환의 PROPOSED 제안은 옛 만료 시각과 상관없이 AUTO_REJECTED · 다른 글 제안은 그대로다")
+    @DisplayName("같은 글의 다른 교환에서 만료 전 PROPOSED만 AUTO_REJECTED · 만료되었거나 다른 글 제안은 그대로다")
     void handle_otherProposalsOnSamePost_autoRejectsAllPending() {
         // given
         givenDefaultExchangeAndProposal();
@@ -205,16 +205,16 @@ class AcceptAppointmentHandlerTest {
         // then
         assertEquals(AppointmentStatus.AUTO_REJECTED, stored(12L).getStatus());
         assertEquals(AppointmentStatus.AUTO_REJECTED, stored(13L).getStatus());
-        assertEquals(AppointmentStatus.AUTO_REJECTED, stored(14L).getStatus());
+        assertEquals(AppointmentStatus.PROPOSED, stored(14L).getStatus());
         assertEquals(AppointmentStatus.PROPOSED, stored(15L).getStatus());
-        assertEquals(AppointmentStatus.AUTO_REJECTED, stored(18L).getStatus());
+        assertEquals(AppointmentStatus.PROPOSED, stored(18L).getStatus());
         assertEquals(ExchangeStatus.ACTIVE, exchangeRepository.findById(2L).orElseThrow().getStatus());
         assertEquals(ExchangeStatus.ACTIVE, exchangeRepository.findById(3L).orElseThrow().getStatus());
     }
 
     @Test
-    @DisplayName("교환 X 제안을 수락하면 같은 글 교환 Y의 제안 후 25시간 지난 PROPOSED 제안이 AUTO_REJECTED다")
-    void handle_staleProposalInOtherRoom_autoRejected() {
+    @DisplayName("교환 X 제안을 수락해도 같은 글 교환 Y의 만료된 PROPOSED 제안은 그대로다")
+    void handle_expiredProposalInOtherRoom_remainsProposed() {
         // given
         givenDefaultExchangeAndProposal();
         preloadOtherExchange(2L, POST_ID, ExchangeStatus.ACTIVE, List.of(postItem(41L, 601L, 0)));
@@ -229,7 +229,7 @@ class AcceptAppointmentHandlerTest {
         // then
         assertEquals(APPOINTMENT_ID, acceptedId);
         assertEquals(AppointmentStatus.CONFIRMED, stored(APPOINTMENT_ID).getStatus());
-        assertEquals(AppointmentStatus.AUTO_REJECTED, stored(12L).getStatus());
+        assertEquals(AppointmentStatus.PROPOSED, stored(12L).getStatus());
     }
 
     @Test
@@ -466,12 +466,12 @@ class AcceptAppointmentHandlerTest {
     // ---- 시각 ----
 
     @Test
-    @DisplayName("약속 시각이 지금이면 EXCHANGE_107이고 PROPOSED 그대로다")
-    void handle_scheduledAtNow_throwsScheduledAtPassed() {
+    @DisplayName("만료 시각과 약속 시각이 지금이면 EXCHANGE_110이고 PROPOSED 그대로다")
+    void handle_scheduledAtNow_throwsExpiredAppointment() {
         exchangeRepository.preload(defaultExchange(ExchangeStatus.ACTIVE));
         appointmentRepository.preload(scheduledProposal(NOW, NOW));
 
-        assertRejected(ExchangeErrorCode.SCHEDULED_AT_PASSED,
+        assertRejected(ExchangeErrorCode.EXPIRED_APPOINTMENT,
                 () -> handler.handle(command(APPOINTMENT_ID, OWNER_ID)));
         assertEquals(AppointmentStatus.PROPOSED, stored(APPOINTMENT_ID).getStatus());
     }
@@ -489,19 +489,18 @@ class AcceptAppointmentHandlerTest {
     }
 
     @Test
-    @DisplayName("옛 만료 시각이 지금이고 약속 시각은 1시간 뒤면 수락된다")
-    void handle_oldExpiryNowBeforeScheduledAt_confirms() {
+    @DisplayName("만료 시각이 지금이고 약속 시각은 1시간 뒤면 EXCHANGE_110이다")
+    void handle_expiryNowBeforeScheduledAt_throwsExpiredAppointment() {
         exchangeRepository.preload(defaultExchange(ExchangeStatus.ACTIVE));
         appointmentRepository.preload(scheduledProposal(NOW, NOW.plus(Duration.ofHours(1))));
 
-        handler.handle(command(APPOINTMENT_ID, OWNER_ID));
-
-        assertEquals(AppointmentStatus.CONFIRMED, stored(APPOINTMENT_ID).getStatus());
+        assertRejected(ExchangeErrorCode.EXPIRED_APPOINTMENT,
+                () -> handler.handle(command(APPOINTMENT_ID, OWNER_ID)));
     }
 
     @Test
-    @DisplayName("약속 시각이 3일 뒤인 제안을 제안 후 25시간에 수락하면 CONFIRMED다")
-    void handle_proposal25HoursOld_confirms() {
+    @DisplayName("약속 시각이 3일 뒤여도 제안 후 25시간이면 EXCHANGE_110이다")
+    void handle_proposal25HoursOld_throwsExpiredAppointment() {
         // given
         exchangeRepository.preload(defaultExchange(ExchangeStatus.ACTIVE));
         Instant proposedAt = NOW.minus(Duration.ofHours(25));
@@ -511,25 +510,20 @@ class AcceptAppointmentHandlerTest {
                 proposedAt, proposedAt));
 
         // when
-        Long acceptedId = handler.handle(command(APPOINTMENT_ID, OWNER_ID));
-
-        // then
-        assertEquals(APPOINTMENT_ID, acceptedId);
-        assertEquals(AppointmentStatus.CONFIRMED, stored(APPOINTMENT_ID).getStatus());
-        assertEquals(List.of(List.of(POST_ID, SOURCE_POST_31)), postPort.reserveRequests());
+        assertRejected(ExchangeErrorCode.EXPIRED_APPOINTMENT,
+                () -> handler.handle(command(APPOINTMENT_ID, OWNER_ID)));
     }
 
     @Test
-    @DisplayName("지금 바로 제안을 제안 후 25시간에 수락하면 CONFIRMED다")
-    void handle_nowProposal25HoursOld_confirms() {
+    @DisplayName("지금 바로 제안도 만료 시각이 지나면 EXCHANGE_110이다")
+    void handle_nowProposalWithPastExpiry_throwsExpiredAppointment() {
         exchangeRepository.preload(defaultExchange(ExchangeStatus.ACTIVE));
         appointmentRepository.preload(appointment(APPOINTMENT_ID, EXCHANGE_ID, REQUESTER_ID, OWNER_ID,
                 AppointmentStatus.PROPOSED, new AppointmentTime(AppointmentTimeType.NOW, null),
                 NOW.minus(Duration.ofHours(1)), List.of(ITEM_31)));
 
-        handler.handle(command(APPOINTMENT_ID, OWNER_ID));
-
-        assertEquals(AppointmentStatus.CONFIRMED, stored(APPOINTMENT_ID).getStatus());
+        assertRejected(ExchangeErrorCode.EXPIRED_APPOINTMENT,
+                () -> handler.handle(command(APPOINTMENT_ID, OWNER_ID)));
     }
 
     // ---- 실패: 다른 약속 · 글 상태 ----

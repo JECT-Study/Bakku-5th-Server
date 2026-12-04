@@ -78,6 +78,15 @@ class FakeMemberRepository implements MemberRepository {
         });
     }
 
+    @Override
+    public void addMannerScore(Long id, int points) {
+        Member member = store.get(id);
+        if (member != null) {
+            store.put(id, copy(member, id, member.getCompletedCount(),
+                    new MannerScore(member.getMannerScore().value() + points)));
+        }
+    }
+
     /**
      * 실제 저장소처럼 조건(마지막 변경이 changedBefore 이전)이 맞을 때만 바꾸고, 다른 회원과 겹치면 고유 제약처럼 막는다.
      */

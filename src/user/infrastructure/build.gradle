@@ -5,6 +5,10 @@ dependencies {
 
     // 탈퇴 전 안내의 진행 중인 교환 수 (교환 도메인 조회 계약)
     implementation project(':exchange-application')
+
+    // 위시리스트 화면의 키워드 알림 토글 상태 (알림 도메인 조회 계약)
+    implementation project(':notification-application')
+
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 
     // 소셜 사용자 정보 API 호출

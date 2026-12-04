@@ -63,6 +63,11 @@ public enum SystemMessageCode {
     TARGET_POST_DELETED,
 
     /**
+     * 내가 첨부한 교환글이 삭제됨
+     */
+    ATTACHED_POST_DELETED,
+
+    /**
      * 같은 글을 두고 경쟁하던 다른 교환이 완료되어 이 교환은 더 진행할 수 없음
      */
     OTHER_EXCHANGE_COMPLETED,

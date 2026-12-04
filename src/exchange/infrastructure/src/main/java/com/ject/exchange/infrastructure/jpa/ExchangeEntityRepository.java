@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface ExchangeEntityRepository extends JpaRepository<ExchangeEntity, Long> {
@@ -21,4 +22,6 @@ public interface ExchangeEntityRepository extends JpaRepository<ExchangeEntity, 
     Optional<Long> findPostIdById(@Param("id") Long id);
 
     boolean existsByPostIdAndStatusAndIdNot(Long postId, ExchangeStatus status, Long excludedId);
+
+    List<ExchangeEntity> findByPostIdAndStatusOrderByCreatedAtAscIdAsc(Long postId, ExchangeStatus status);
 }
