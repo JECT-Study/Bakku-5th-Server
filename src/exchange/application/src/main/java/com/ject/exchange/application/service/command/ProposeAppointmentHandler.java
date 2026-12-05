@@ -44,6 +44,9 @@ public class ProposeAppointmentHandler implements CommandHandler<ProposeAppointm
     @Override
     @Transactional
     public Long handle(ProposeAppointmentCommand command) {
+        if (userPort.isRestricted(command.proposerId())) {
+            throw new ExchangeException(ExchangeErrorCode.MEMBER_RESTRICTED);
+        }
         // 같은 교환에 동시에 들어온 제안이 진행 중 약속 검사를 함께 통과하지 않도록 교환을 잠근다
         Exchange exchange = exchangeRepository.findByIdForUpdate(command.exchangeId())
                 .orElseThrow(() -> new ExchangeException(ExchangeErrorCode.EXCHANGE_NOT_FOUND));

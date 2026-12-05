@@ -32,6 +32,11 @@ class FakeUserPort implements UserPort {
                 || blocks.contains(List.of(otherMemberId, memberId));
     }
 
+    @Override
+    public boolean isRestricted(Long memberId) {
+        return false;
+    }
+
     /** blocker가 blocked를 차단한 관계를 등록한다. 판정은 양방향이다. */
     void block(Long blockerId, Long blockedId) {
         blocks.add(List.of(blockerId, blockedId));
