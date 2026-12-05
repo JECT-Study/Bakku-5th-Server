@@ -10,6 +10,7 @@ import com.ject.common.web.auth.LoginMemberArgumentResolver;
 import com.ject.image.api.exception.ImageExceptionHandler;
 import com.ject.image.application.dto.command.UploadImagesCommand;
 import com.ject.image.application.dto.query.GetImageQuery;
+import com.ject.image.application.port.ImageExchangePort;
 import com.ject.image.application.service.ImageFileValidator;
 import com.ject.image.application.service.command.UploadImagesHandler;
 import com.ject.image.application.service.query.GetImageHandler;
@@ -56,7 +57,8 @@ class ImageControllerTest {
 
     private MockMvc mockMvcWithCacheMaxAge(Duration cacheMaxAge) {
         UploadImagesHandler uploadHandler = new UploadImagesHandler(new ImageFileValidator(), storage);
-        GetImageHandler getHandler = new GetImageHandler(storage);
+        ImageExchangePort exchangePort = (exchangeId, memberId) -> exchangeId == 10L && memberId == MEMBER_ID;
+        GetImageHandler getHandler = new GetImageHandler(storage, exchangePort);
         CommandBus commandBus = new CommandBus() {
             @Override
             @SuppressWarnings("unchecked")
@@ -175,6 +177,26 @@ class ImageControllerTest {
         getImage("post/10/" + FILE, 4L)
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(JPEG));
+    }
+
+    @Test
+    @DisplayName("IMG-2 교환 정식 이미지는 그 교환의 참여자가 조회할 수 있다")
+    void getImage_exchangeFinalByParticipant_returnsImage() throws Exception {
+        storage.put("exchange/10/" + FILE, JPEG, "image/jpeg");
+
+        getImage("exchange/10/" + FILE, MEMBER_ID)
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(JPEG));
+    }
+
+    @Test
+    @DisplayName("IMG-2 교환 참여자가 아니면 교환 정식 이미지는 IMAGE_003")
+    void getImage_exchangeFinalByOther_returnsImage003() throws Exception {
+        storage.put("exchange/10/" + FILE, JPEG, "image/jpeg");
+
+        getImage("exchange/10/" + FILE, 4L)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("IMAGE_003"));
     }
 
     @Test
