@@ -4,6 +4,7 @@ import com.ject.chat.domain.domain.chatroom.ChatRoom;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public interface ChatRoomRepository {
@@ -36,4 +37,17 @@ public interface ChatRoomRepository {
      * 완료된 게시글의 다른 채팅방 안내 대상을 조회한다 (CH-7, #183)
      */
     List<ChatRoom> findAllByPostIdIn(Collection<Long> postIds);
+
+    /**
+     * 교환 ID 목록으로 연결된 채팅방을 일괄 조회한다. 대상 회원이 participant인 방만 교환 ID 기준으로 묶어
+     * 반환한다. 방이 없거나 대상 회원이 participant가 아닌 교환 ID는 결과에 포함하지 않는다 (#287)
+     * <p>
+     * 기본 구현은 실제 batch 쿼리가 아직 없음을 드러내기 위해 미구현 예외를 던진다. infrastructure Adapter가
+     * 실제 쿼리를 구현하면 이 메서드를 오버라이드한다.
+     *
+     * @throws UnsupportedOperationException 아직 구현되지 않음
+     */
+    default Map<Long, ChatRoom> findAllByExchangeIdIn(Collection<Long> exchangeIds, Long memberId) {
+        throw new UnsupportedOperationException("ChatRoomRepository.findAllByExchangeIdIn은 아직 구현되지 않았습니다 (#287)");
+    }
 }
