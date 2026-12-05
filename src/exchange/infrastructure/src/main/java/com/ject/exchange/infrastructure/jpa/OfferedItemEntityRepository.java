@@ -16,4 +16,9 @@ public interface OfferedItemEntityRepository extends JpaRepository<OfferedItemEn
      */
     @Query("select distinct o.exchange.id from OfferedItemEntity o where o.sourcePostId in :sourcePostIds")
     List<Long> findDistinctExchangeIdBySourcePostIdIn(@Param("sourcePostIds") Collection<Long> sourcePostIds);
+
+    /**
+     * 주어진 교환들의 첨부 제품을 순서대로 모두 조회한다. 교환 내역 목록이 페이지 전체를 한 번에 조립하는 데 쓴다 (G-04-1, AC-8)
+     */
+    List<OfferedItemEntity> findByExchange_IdInOrderBySortOrderAsc(Collection<Long> exchangeIds);
 }

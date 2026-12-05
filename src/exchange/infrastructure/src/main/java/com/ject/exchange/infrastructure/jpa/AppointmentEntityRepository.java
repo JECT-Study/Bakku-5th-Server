@@ -2,6 +2,7 @@ package com.ject.exchange.infrastructure.jpa;
 
 import com.ject.exchange.domain.domain.appointment.AppointmentStatus;
 import com.ject.exchange.domain.domain.appointment.NoShowAppointment;
+import com.ject.exchange.domain.domain.exchange.ExchangeStatus;
 import com.ject.exchange.infrastructure.entity.AppointmentEntity;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
@@ -220,4 +221,59 @@ public interface AppointmentEntityRepository extends JpaRepository<AppointmentEn
             """)
     List<NoShowAppointment> findNoShowAppointmentsByIds(@Param("memberId") Long memberId,
                                                         @Param("appointmentIds") Collection<Long> appointmentIds);
+
+    /**
+     * 조회자가 참여자인, 아직 완료되지 않은 교환의 종료(NOT_MET · CANCELED) 약속 후보 첫 페이지: [0]=교환 ID,
+     * [1]=그 교환의 가장 최근 resolvedAt. 대표 resolvedAt 내림차순, 동률은 교환 ID 내림차순이며 pageable의
+     * LIMIT(size + 1)만 가져온다 (G-04-1, AC-3, AC-6, AC-8)
+     */
+    @Query("""
+            select a.exchangeId, max(a.resolvedAt)
+            from AppointmentEntity a, ExchangeEntity e
+            where a.exchangeId = e.id
+              and (e.requestUserId = :viewerId or e.ownerId = :viewerId)
+              and e.status <> :completedStatus
+              and a.status in :terminalStatuses
+            group by a.exchangeId
+            order by max(a.resolvedAt) desc, a.exchangeId desc
+            """)
+    List<Object[]> findTerminalCandidateRows(@Param("viewerId") Long viewerId,
+                                             @Param("completedStatus") ExchangeStatus completedStatus,
+                                             @Param("terminalStatuses") Collection<AppointmentStatus> terminalStatuses,
+                                             Pageable pageable);
+
+    /**
+     * 위와 같지만 교환별 대표 resolvedAt이 keyset cursor보다 뒤(정렬 기준 다음)인 후보만 가져온다. 집계값
+     * 비교라 WHERE가 아닌 HAVING에 둔다 (G-04-1, AC-6)
+     */
+    @Query("""
+            select a.exchangeId, max(a.resolvedAt)
+            from AppointmentEntity a, ExchangeEntity e
+            where a.exchangeId = e.id
+              and (e.requestUserId = :viewerId or e.ownerId = :viewerId)
+              and e.status <> :completedStatus
+              and a.status in :terminalStatuses
+            group by a.exchangeId
+            having max(a.resolvedAt) < :cursorResolvedAt
+                or (max(a.resolvedAt) = :cursorResolvedAt and a.exchangeId < :cursorExchangeId)
+            order by max(a.resolvedAt) desc, a.exchangeId desc
+            """)
+    List<Object[]> findTerminalCandidateRowsAfterCursor(@Param("viewerId") Long viewerId,
+                                                        @Param("completedStatus") ExchangeStatus completedStatus,
+                                                        @Param("terminalStatuses") Collection<AppointmentStatus> terminalStatuses,
+                                                        @Param("cursorResolvedAt") Instant cursorResolvedAt,
+                                                        @Param("cursorExchangeId") Long cursorExchangeId,
+                                                        Pageable pageable);
+
+    /**
+     * 주어진 교환들의 특정 상태 약속. 교환 내역 목록이 완료 교환의 자동 완료 여부(무응답)를 판정하는 데 쓴다 (G-04-1, AC-2)
+     */
+    List<AppointmentEntity> findByExchangeIdInAndStatus(Collection<Long> exchangeIds, AppointmentStatus status);
+
+    /**
+     * 주어진 교환들의 종료(NOT_MET · CANCELED) 약속 전체. {@link com.ject.exchange.domain.repository.ExchangeHistoryTerminalAppointmentRepository}의
+     * 일괄 조회 구현에 쓴다 (G-04-1, AC-8)
+     */
+    List<AppointmentEntity> findByExchangeIdInAndStatusIn(Collection<Long> exchangeIds,
+                                                          Collection<AppointmentStatus> statuses);
 }

@@ -15,9 +15,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * chat BC의 application 공개 계약(ChatRoomCommand · ExchangeChatRoomQuery)을 호출해 exchange 관점의
@@ -68,6 +70,12 @@ public class ChatRoomAdapter implements ChatRoomPort {
     public Optional<ChatRoomNotificationSetting> findNotificationSettingByExchangeId(Long exchangeId) {
         return exchangeChatRoomQuery.findNotificationInfoByExchangeId(exchangeId)
                 .map(ChatRoomAdapter::toNotificationSetting);
+    }
+
+    @Override
+    public Map<Long, ChatRoomInfo> findAllLinksByExchangeIds(Collection<Long> exchangeIds, Long memberId) {
+        return exchangeChatRoomQuery.findChatRoomLinksByExchangeIds(exchangeIds, memberId).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> toChatRoomInfo(entry.getValue())));
     }
 
     private static ChatRoomNotificationSetting toNotificationSetting(ChatRoomNotificationInfo info) {
