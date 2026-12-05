@@ -184,7 +184,7 @@ class GetAppointmentDetailHandlerTest {
 
         AppointmentResult result = handler.handle(new GetAppointmentQuery(APPOINTMENT_ID, REQUESTER_ID));
 
-        assertEquals(AppointmentStatus.PROPOSED, result.status());
+        assertEquals(AppointmentStatus.EXPIRED, result.status());
         assertNull(result.expiresAt());
     }
 
@@ -196,7 +196,7 @@ class GetAppointmentDetailHandlerTest {
 
         AppointmentResult result = handler.handle(new GetAppointmentQuery(APPOINTMENT_ID, REQUESTER_ID));
 
-        assertEquals(AppointmentStatus.PROPOSED, result.status());
+        assertEquals(AppointmentStatus.EXPIRED, result.status());
         assertNull(result.expiresAt());
     }
 
@@ -297,7 +297,7 @@ class GetAppointmentDetailHandlerTest {
 
         AppointmentResult result = handler.handle(new GetAppointmentQuery(APPOINTMENT_ID, REQUESTER_ID));
 
-        assertTrue(result.otherActiveProposalsOnPost());
+        assertFalse(result.otherActiveProposalsOnPost());
     }
 
     @Test
@@ -309,7 +309,7 @@ class GetAppointmentDetailHandlerTest {
 
         AppointmentResult result = handler.handle(new GetAppointmentQuery(APPOINTMENT_ID, REQUESTER_ID));
 
-        assertTrue(result.otherActiveProposalsOnPost());
+        assertFalse(result.otherActiveProposalsOnPost());
     }
 
     // ---- AC-9 지금 바로 약속 ----

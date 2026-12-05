@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -77,9 +78,9 @@ public class JpaAppointmentRepository implements AppointmentRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean existsPendingProposalOnPost(Long postId, Long excludedExchangeId) {
+    public boolean existsPendingProposalOnPost(Long postId, Long excludedExchangeId, Instant now) {
         return appointmentEntityRepository.existsByPostAndStatus(
-                postId, excludedExchangeId, AppointmentStatus.PROPOSED);
+                postId, excludedExchangeId, AppointmentStatus.PROPOSED, now);
     }
 
     @Override
@@ -110,15 +111,16 @@ public class JpaAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
-    public List<Appointment> findPendingProposalsInvolving(Collection<Long> postIds, Long excludedExchangeId) {
+    public List<Appointment> findPendingProposalsInvolving(Collection<Long> postIds, Long excludedExchangeId,
+                                                            Instant now) {
         if (postIds.isEmpty()) {
             return List.of();
         }
         List<Long> appointmentIds = Stream.concat(
                         appointmentEntityRepository.findIdsByExchangePostAndStatus(
-                                postIds, excludedExchangeId, AppointmentStatus.PROPOSED).stream(),
+                                postIds, excludedExchangeId, AppointmentStatus.PROPOSED, now).stream(),
                         appointmentEntityRepository.findIdsByChosenSourcePostAndStatus(
-                                postIds, excludedExchangeId, AppointmentStatus.PROPOSED).stream())
+                                postIds, excludedExchangeId, AppointmentStatus.PROPOSED, now).stream())
                 .distinct()
                 .sorted()
                 .toList();
@@ -166,6 +168,20 @@ public class JpaAppointmentRepository implements AppointmentRepository {
         }
         return appointmentEntityRepository.findAllById(appointmentIds).stream()
                 .collect(Collectors.toMap(AppointmentEntity::getId, AppointmentEntity::getExchangeId));
+    }
+
+    @Override
+    public List<Long> findIdsByPostIdAndStatuses(Long postId, Collection<AppointmentStatus> statuses) {
+        // 빈 상태 목록은 JPA의 빈 IN 처리 차이를 피하기 위해 쿼리 없이 바로 빈 목록을 반환한다
+        if (statuses.isEmpty()) {
+            return List.of();
+        }
+        return Stream.concat(
+                        appointmentEntityRepository.findIdsByExchangePostIdAndStatuses(postId, statuses).stream(),
+                        appointmentEntityRepository.findIdsByChosenSourcePostIdAndStatuses(postId, statuses).stream())
+                .distinct()
+                .sorted()
+                .toList();
     }
 
     private Appointment toDomain(AppointmentEntity entity) {

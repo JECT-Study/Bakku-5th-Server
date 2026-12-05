@@ -367,10 +367,8 @@ class WithdrawAppointmentHandlerTest {
         exchangeRepository.preload(defaultExchange(ExchangeStatus.ACTIVE));
         appointmentRepository.preload(scheduledProposal(NOW.minus(Duration.ofHours(1)), NOW.plus(Duration.ofDays(3))));
 
-        Long id = handler.handle(command(APPOINTMENT_ID, REQUESTER_ID));
-
-        assertEquals(APPOINTMENT_ID, id);
-        assertEquals(AppointmentStatus.WITHDRAWN, stored(APPOINTMENT_ID).getStatus());
+        assertWithdrawFails(ExchangeErrorCode.PROPOSAL_NOT_ACTIVE,
+                () -> handler.handle(command(APPOINTMENT_ID, REQUESTER_ID)));
     }
 
     @Test
@@ -379,9 +377,8 @@ class WithdrawAppointmentHandlerTest {
         exchangeRepository.preload(defaultExchange(ExchangeStatus.ACTIVE));
         appointmentRepository.preload(scheduledProposal(NOW, NOW.plus(Duration.ofHours(1))));
 
-        handler.handle(command(APPOINTMENT_ID, REQUESTER_ID));
-
-        assertEquals(AppointmentStatus.WITHDRAWN, stored(APPOINTMENT_ID).getStatus());
+        assertWithdrawFails(ExchangeErrorCode.PROPOSAL_NOT_ACTIVE,
+                () -> handler.handle(command(APPOINTMENT_ID, REQUESTER_ID)));
     }
 
     @Test
@@ -391,9 +388,8 @@ class WithdrawAppointmentHandlerTest {
         Instant oneHourAgo = NOW.minus(Duration.ofHours(1));
         appointmentRepository.preload(scheduledProposal(oneHourAgo, oneHourAgo));
 
-        handler.handle(command(APPOINTMENT_ID, REQUESTER_ID));
-
-        assertEquals(AppointmentStatus.WITHDRAWN, stored(APPOINTMENT_ID).getStatus());
+        assertWithdrawFails(ExchangeErrorCode.PROPOSAL_NOT_ACTIVE,
+                () -> handler.handle(command(APPOINTMENT_ID, REQUESTER_ID)));
     }
 
     @Test
@@ -402,9 +398,8 @@ class WithdrawAppointmentHandlerTest {
         exchangeRepository.preload(defaultExchange(ExchangeStatus.ACTIVE));
         appointmentRepository.preload(scheduledProposal(NOW, NOW));
 
-        handler.handle(command(APPOINTMENT_ID, REQUESTER_ID));
-
-        assertEquals(AppointmentStatus.WITHDRAWN, stored(APPOINTMENT_ID).getStatus());
+        assertWithdrawFails(ExchangeErrorCode.PROPOSAL_NOT_ACTIVE,
+                () -> handler.handle(command(APPOINTMENT_ID, REQUESTER_ID)));
     }
 
     @Test
@@ -415,9 +410,8 @@ class WithdrawAppointmentHandlerTest {
                 AppointmentStatus.PROPOSED, new AppointmentTime(AppointmentTimeType.NOW, null),
                 NOW.minus(Duration.ofHours(1)), List.of(ITEM_31)));
 
-        handler.handle(command(APPOINTMENT_ID, REQUESTER_ID));
-
-        assertEquals(AppointmentStatus.WITHDRAWN, stored(APPOINTMENT_ID).getStatus());
+        assertWithdrawFails(ExchangeErrorCode.PROPOSAL_NOT_ACTIVE,
+                () -> handler.handle(command(APPOINTMENT_ID, REQUESTER_ID)));
     }
 
     @Test
@@ -426,12 +420,9 @@ class WithdrawAppointmentHandlerTest {
         exchangeRepository.preload(defaultExchange(ExchangeStatus.ACTIVE));
         appointmentRepository.preload(scheduledProposal(NOW.minus(Duration.ofHours(1)), NOW.plus(Duration.ofHours(1))));
 
-        ExchangeException exception = assertThrows(ExchangeException.class,
-                () -> proposeHandler().handle(proposeCommand(REQUESTER_ID)));
-
-        assertEquals(ExchangeErrorCode.APPOINTMENT_ALREADY_EXISTS, exception.getErrorCode());
+        proposeHandler().handle(proposeCommand(REQUESTER_ID));
         assertEquals(AppointmentStatus.PROPOSED, stored(APPOINTMENT_ID).getStatus());
-        assertEquals(1, appointmentRepository.all().size());
+        assertEquals(2, appointmentRepository.all().size());
     }
 
     // ---- 종료된 교환 (AC-10) ----

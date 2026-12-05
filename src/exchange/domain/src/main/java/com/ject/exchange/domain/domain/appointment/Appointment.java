@@ -18,8 +18,8 @@ import java.util.Optional;
 @Getter
 public class Appointment {
 
-    // 출시 후 검토 (E-10-1, #117): 제안 자동 만료. 이번 출시는 제안이 수락 · 거절 · 철회 전까지 남는다
-    // private static final Duration PROPOSAL_LIFETIME = Duration.ofHours(24);
+    // 제안 자동 만료 기본 유효 기간 (E-10-1, AC-1, #261)
+    private static final Duration PROPOSAL_LIFETIME = Duration.ofHours(24);
     // 약속 전 알림은 30분 전 고정이다. 지금 바로 약속은 알림이 없다 (E-06-1, 11/23 PM)
     private static final int FIXED_REMINDER_MINUTES = 30;
     // 교환 확인은 약속 시각(지금 바로는 확정 시각) 30분 뒤에 열린다 (F-01-1)
@@ -75,14 +75,15 @@ public class Appointment {
     }
 
     /**
-     * 약속 제안. 자동 만료가 없어 만료 시각은 비워 둔다. 제안자의 약속 전 알림은 30분 고정이다 (지금 바로면 없음)
+     * 약속 제안. 만료 시각은 제안 시각 + 24시간과 약속 시각 중 빠른 쪽이다 (AC-1, E-10-1, #261).
+     * 제안자의 약속 전 알림은 30분 고정이다 (지금 바로면 없음)
      * @param now 제안 시각
      */
     public static Appointment propose(Long exchangeId, Long proposerUserId, Long receiverUserId, AppointmentTime time,
                                       Place place, AppointmentItemIds itemIds, Instant now) {
         return new Appointment(null, exchangeId, proposerUserId, receiverUserId, AppointmentStatus.PROPOSED,
-                time, place, itemIds, null, fixedReminderOf(time), null, null, null, List.of(), null, null,
-                null, null);
+                time, place, itemIds, expiresAtOf(time, now), fixedReminderOf(time), null, null, null, List.of(),
+                null, null, null, null);
     }
 
     /**
@@ -92,14 +93,16 @@ public class Appointment {
         return time.type() == AppointmentTimeType.NOW ? null : FIXED_REMINDER_MINUTES;
     }
 
-    // 출시 후 검토 (E-10-1, #117): 제안 만료 시각 = 제안 시각 + 24시간과 약속 시각 중 빠른 쪽
-    // private static Instant expiresAtOf(AppointmentTime time, Instant now) {
-    //     Instant dayLater = now.plus(PROPOSAL_LIFETIME);
-    //     if (time.scheduledAt() == null || dayLater.isBefore(time.scheduledAt())) {
-    //         return dayLater;
-    //     }
-    //     return time.scheduledAt();
-    // }
+    /**
+     * 제안 만료 시각 = 제안 시각 + 24시간과 약속 시각 중 빠른 쪽. 지금 바로 제안은 약속 시각이 없어 24시간 뒤다 (AC-1)
+     */
+    private static Instant expiresAtOf(AppointmentTime time, Instant now) {
+        Instant dayLater = now.plus(PROPOSAL_LIFETIME);
+        if (time.scheduledAt() == null || dayLater.isBefore(time.scheduledAt())) {
+            return dayLater;
+        }
+        return time.scheduledAt();
+    }
 
     /**
      * 불러온 도메인 데이터 객체화
@@ -158,7 +161,7 @@ public class Appointment {
      */
     public Appointment accept(Long accepterId, Instant now) {
         validateReceiver(accepterId);
-        validateAcceptableStatus();
+        validateAcceptableStatus(now);
         validateScheduledAtNotPassed(now);
         Integer receiverReminder = fixedReminderOf(time);
         return new Appointment(id, exchangeId, proposerUserId, receiverUserId, AppointmentStatus.CONFIRMED,
@@ -166,10 +169,14 @@ public class Appointment {
                 now, resolvedAt, confirmationReplies, createdAt, updatedAt, canceledByUserId, cancelImminent);
     }
 
-    private void validateAcceptableStatus() {
+    private void validateAcceptableStatus(Instant now) {
         // 다른 방에서 먼저 확정돼 자동 거절된 제안은 "다른 분과 약속이 잡혀 있어요"로 안내한다 (E-05-1)
         if (status == AppointmentStatus.AUTO_REJECTED) {
             throw new ExchangeException(ExchangeErrorCode.POST_RESERVED_ELSEWHERE);
+        }
+        // 스케줄러가 아직 처리하지 않은 저장 상태 PROPOSED도 만료 시각 이상이면 전용 오류로 거절한다 (AC-6)
+        if (status == AppointmentStatus.EXPIRED || isExpirableAt(now)) {
+            throw new ExchangeException(ExchangeErrorCode.EXPIRED_APPOINTMENT);
         }
         if (status != AppointmentStatus.PROPOSED) {
             throw new ExchangeException(ExchangeErrorCode.PROPOSAL_NOT_ACTIVE);
@@ -177,7 +184,8 @@ public class Appointment {
     }
 
     /**
-     * 약속 시각이 지난 제안은 확정하지 않는다. 자동 만료가 없어 제안은 남지만 지난 시각으로 약속을 잡을 수는 없다 (spec 결정 3)
+     * 약속 시각이 지난 제안은 확정하지 않는다. 만료 시각 전이라 isExpirableAt을 지나와도 지난 시각으로 약속을
+     * 잡을 수는 없다 (spec 결정 3)
      */
     private void validateScheduledAtNotPassed(Instant now) {
         if (time.scheduledAt() != null && !time.scheduledAt().isAfter(now)) {
@@ -263,6 +271,21 @@ public class Appointment {
         return new Appointment(id, exchangeId, proposerUserId, receiverUserId, AppointmentStatus.CANCELED,
                 time, place, itemIds, expiresAt, proposerReminderOffsetMinutes, receiverReminderOffsetMinutes,
                 confirmedAt, withdrawnAt, confirmationReplies, createdAt, updatedAt, withdrawnMemberId, false);
+    }
+
+    /**
+     * 게시글 정리(운영자 삭제 등)로 인한 시스템 취소. 참여자 동의나 식별 없이 진행 중(PROPOSED·CONFIRMED) 약속만
+     * 허용하고, 이미 끝난 상태의 직접 호출은 명시적으로 거부한다. 취소 회원과 임박 취소는 기록하지 않는다
+     * (#245 확정 결정 1·3)
+     * @param canceledAt 취소 확정 시각. resolvedAt으로 기록한다
+     */
+    public Appointment cancelForPostCleanup(Instant canceledAt) {
+        if (status != AppointmentStatus.PROPOSED && status != AppointmentStatus.CONFIRMED) {
+            throw new ExchangeException(ExchangeErrorCode.INVALID_APPOINTMENT_STATUS);
+        }
+        return new Appointment(id, exchangeId, proposerUserId, receiverUserId, AppointmentStatus.CANCELED,
+                time, place, itemIds, expiresAt, proposerReminderOffsetMinutes, receiverReminderOffsetMinutes,
+                confirmedAt, canceledAt, confirmationReplies, createdAt, updatedAt, null, false);
     }
 
     /**
@@ -410,6 +433,44 @@ public class Appointment {
     }
 
     /**
+     * 질문 개시 시각부터 자동 완료 기한까지의 지연(30분 + 3일). infra가 자동 완료 후보를 거를 때 재사용한다 (#249)
+     */
+    public static Duration autoCompletionTotalDelay() {
+        return CONFIRMATION_DELAY.plus(REPLY_DEADLINE);
+    }
+
+    /**
+     * 자동 완료 기한. 확정된 적 없으면 null, 그 외는 교환 확인 질문 개시 시각(confirmationOpensAt) + 3일 (F-03-1)
+     */
+    public Instant autoCompletionAt() {
+        Instant opensAt = confirmationOpensAt();
+        return opensAt == null ? null : opensAt.plus(REPLY_DEADLINE);
+    }
+
+    /**
+     * 자동 완료할 수 있는지. CONFIRMED이고 양쪽 다 교환 확인에 응답하지 않았고 자동 완료 기한에 도달했어야 한다 (F-03-1)
+     */
+    public boolean isAutoCompletableAt(Instant now) {
+        if (status != AppointmentStatus.CONFIRMED || !confirmationReplies.isEmpty()) {
+            return false;
+        }
+        Instant deadline = autoCompletionAt();
+        return deadline != null && !now.isBefore(deadline);
+    }
+
+    /**
+     * 기한이 지난 무응답 확정 약속을 자동 완료한다. 실제 처리 시각을 resolvedAt으로 남긴다 (F-03-1)
+     */
+    public Appointment autoComplete(Instant now) {
+        if (!isAutoCompletableAt(now)) {
+            throw new ExchangeException(ExchangeErrorCode.INVALID_APPOINTMENT_STATUS);
+        }
+        return new Appointment(id, exchangeId, proposerUserId, receiverUserId, AppointmentStatus.COMPLETED,
+                time, place, itemIds, expiresAt, proposerReminderOffsetMinutes, receiverReminderOffsetMinutes,
+                confirmedAt, now, confirmationReplies, createdAt, updatedAt, canceledByUserId, cancelImminent);
+    }
+
+    /**
      * 회원의 교환 확인 응답
      */
     public Optional<ConfirmationReply> replyOf(Long userId) {
@@ -428,8 +489,28 @@ public class Appointment {
     }
 
     /**
+     * 제안을 만료할 수 있는지. PROPOSED이고 만료 시각이 now 이하(경계 포함)여야 한다. migration 전후로 만료
+     * 시각을 아직 모르는 null 복원 데이터는 예외를 삼키지 않고 만료 대상이 아닌 것으로 본다 (AC-3, AC-5, B-2, #261)
+     */
+    public boolean isExpirableAt(Instant now) {
+        return status == AppointmentStatus.PROPOSED && expiresAt != null && !expiresAt.isAfter(now);
+    }
+
+    /**
+     * 기한이 된 제안을 만료 처리한다. 실제 처리 시각을 resolvedAt으로 남긴다 (AC-5, E-10-1, #261)
+     */
+    public Appointment expire(Instant now) {
+        if (!isExpirableAt(now)) {
+            throw new ExchangeException(ExchangeErrorCode.INVALID_APPOINTMENT_STATUS);
+        }
+        return new Appointment(id, exchangeId, proposerUserId, receiverUserId, AppointmentStatus.EXPIRED,
+                time, place, itemIds, expiresAt, proposerReminderOffsetMinutes, receiverReminderOffsetMinutes,
+                confirmedAt, now, confirmationReplies, createdAt, updatedAt, canceledByUserId, cancelImminent);
+    }
+
+    /**
      * 진행 중인 약속인지. 확정됐거나 수락을 기다리는 제안이면 진행 중이다
-     * @param now 판단 시각. 자동 만료(E-10-1)를 다시 넣을 때 쓰려고 남겨 둔다
+     * @param now 판단 시각. 만료 시각 경계는 isPendingProposalAt이 가른다 (E-10-1, #261)
      */
     public boolean isInProgressAt(Instant now) {
         return status == AppointmentStatus.CONFIRMED || isPendingProposalAt(now);
@@ -451,23 +532,23 @@ public class Appointment {
     }
 
     /**
-     * 수락을 기다리는 제안인지. 자동 만료가 없어 제안 상태면 수락 · 거절 · 철회 전까지 유효하다 (E-03-1 조건)
-     * @param now 판단 시각. 자동 만료(E-10-1)를 다시 넣을 때 쓰려고 남겨 둔다
+     * 수락을 기다리는 제안인지. PROPOSED이고 만료 시각 전이어야 유효하다. 만료 시각을 아직 모르는 null
+     * 복원 데이터는 PROPOSED인 한 유효한 대기 중 제안으로 본다 (E-03-1 조건, AC-7, B-2, E-10-1, #261)
+     * @param now 판단 시각
      */
     public boolean isPendingProposalAt(Instant now) {
-        // 출시 후 검토 (E-10-1, #117): return status == AppointmentStatus.PROPOSED && expiresAt.isAfter(now);
-        return status == AppointmentStatus.PROPOSED;
+        return status == AppointmentStatus.PROPOSED && (expiresAt == null || expiresAt.isAfter(now));
     }
 
     /**
-     * 조회 시점에 보여 줄 상태. 자동 만료가 없어 저장 상태 그대로다
-     * @param now 판단 시각. 자동 만료(E-10-1)를 다시 넣을 때 쓰려고 남겨 둔다
+     * 조회 시점에 보여 줄 상태. 저장 상태가 PROPOSED인데 만료 시각이 지났으면(스케줄러가 아직 처리하지 않아도)
+     * EXPIRED로 보인다 (AC-7, E-10-1, #261)
+     * @param now 판단 시각
      */
     public AppointmentStatus displayStatusAt(Instant now) {
-        // 출시 후 검토 (E-10-1, #117): 만료 시각이 지난 PROPOSED는 EXPIRED로 보였다
-        // if (status == AppointmentStatus.PROPOSED && !isPendingProposalAt(now)) {
-        //     return AppointmentStatus.EXPIRED;
-        // }
+        if (status == AppointmentStatus.PROPOSED && !isPendingProposalAt(now)) {
+            return AppointmentStatus.EXPIRED;
+        }
         return status;
     }
 

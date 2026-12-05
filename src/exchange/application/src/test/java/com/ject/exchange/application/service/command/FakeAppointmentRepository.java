@@ -65,13 +65,13 @@ class FakeAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
-    public boolean existsPendingProposalOnPost(Long postId, Long excludedExchangeId) {
+    public boolean existsPendingProposalOnPost(Long postId, Long excludedExchangeId, Instant now) {
         return store.values().stream()
                 .filter(appointment -> !appointment.getExchangeId().equals(excludedExchangeId))
                 .filter(appointment -> exchangeRepository.findById(appointment.getExchangeId())
                         .map(exchange -> exchange.getPostId().equals(postId))
                         .orElse(false))
-                .anyMatch(appointment -> appointment.getStatus() == AppointmentStatus.PROPOSED);
+                .anyMatch(appointment -> appointment.isPendingProposalAt(now));
     }
 
     /** 잠금은 DB에서만 의미가 있으므로 Fake는 findById와 같다. 호출 횟수만 센다. */
@@ -106,9 +106,10 @@ class FakeAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
-    public List<Appointment> findPendingProposalsInvolving(Collection<Long> postIds, Long excludedExchangeId) {
+    public List<Appointment> findPendingProposalsInvolving(Collection<Long> postIds, Long excludedExchangeId,
+                                                            Instant now) {
         return store.values().stream()
-                .filter(appointment -> appointment.getStatus() == AppointmentStatus.PROPOSED)
+                .filter(appointment -> appointment.isPendingProposalAt(now))
                 .filter(appointment -> !appointment.getExchangeId().equals(excludedExchangeId))
                 .filter(appointment -> exchangeRepository.findById(appointment.getExchangeId())
                         .map(exchange -> postIdsInvolvedIn(exchange, appointment).stream()
@@ -133,6 +134,19 @@ class FakeAppointmentRepository implements AppointmentRepository {
                         || appointment.getReceiverUserId().equals(memberId))
                 .filter(appointment -> statuses.contains(appointment.getStatus()))
                 .map(Appointment::getId)
+                .sorted()
+                .toList();
+    }
+
+    @Override
+    public List<Long> findIdsByPostIdAndStatuses(Long postId, Collection<AppointmentStatus> statuses) {
+        return store.values().stream()
+                .filter(appointment -> statuses.contains(appointment.getStatus()))
+                .filter(appointment -> exchangeRepository.findById(appointment.getExchangeId())
+                        .map(exchange -> postIdsInvolvedIn(exchange, appointment).contains(postId))
+                        .orElse(false))
+                .map(Appointment::getId)
+                .distinct()
                 .sorted()
                 .toList();
     }

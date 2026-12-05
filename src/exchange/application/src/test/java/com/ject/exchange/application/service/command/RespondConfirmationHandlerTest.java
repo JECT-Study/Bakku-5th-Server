@@ -666,7 +666,8 @@ class RespondConfirmationHandlerTest {
                 new ChatRoomNotificationSetting.ParticipantNotificationSetting(REQUESTER_ID, true),
                 new ChatRoomNotificationSetting.ParticipantNotificationSetting(OWNER_ID, true))));
         AppointmentNotificationEventListener listener = new AppointmentNotificationEventListener(
-                appointmentRepository, exchangeRepository, postPort, chatRoomPort, publishedEvents::add);
+                appointmentRepository, exchangeRepository, postPort, chatRoomPort, publishedEvents::add,
+                serviceTime(NOW));
 
         listener.onCanceled(canceled);
 

@@ -20,6 +20,7 @@ import com.ject.chat.domain.exception.ChatException;
 import com.ject.chat.domain.repository.ChatMessageRepository;
 import com.ject.chat.domain.repository.ChatRoomRepository;
 import com.ject.common.core.time.ServiceTime;
+import com.ject.common.event.chat.ChatRoomLeft;
 import com.ject.common.event.notification.NotificationRequested;
 import com.ject.common.event.notification.NotificationType;
 import org.junit.jupiter.api.BeforeEach;
@@ -86,6 +87,14 @@ class LeaveChatRoomHandlerTest {
                 eventPublisher.messageChanges());
         assertEquals(List.of(new ChatRoomParticipantLeft(ROOM_ID, REQUESTER_ID, COUNTERPART_ID)),
                 eventPublisher.participantLeftEvents());
+    }
+
+    @Test
+    @DisplayName("나가면 나간 사람의 그 방 알림을 지우도록 알린다")
+    void handle_publishesChatRoomLeft() {
+        handler.handle(new LeaveChatRoomCommand(ROOM_ID, REQUESTER_ID));
+
+        assertEquals(List.of(new ChatRoomLeft(ROOM_ID, REQUESTER_ID, NOW)), eventPublisher.chatRoomLeftEvents());
     }
 
     @Test
@@ -239,6 +248,10 @@ class LeaveChatRoomHandlerTest {
         private List<ChatMessageChanged> messageChanges() {
             return events.stream().filter(ChatMessageChanged.class::isInstance)
                     .map(ChatMessageChanged.class::cast).toList();
+        }
+        private List<ChatRoomLeft> chatRoomLeftEvents() {
+            return events.stream().filter(ChatRoomLeft.class::isInstance)
+                    .map(ChatRoomLeft.class::cast).toList();
         }
         private List<ChatRoomParticipantLeft> participantLeftEvents() {
             return events.stream().filter(ChatRoomParticipantLeft.class::isInstance)

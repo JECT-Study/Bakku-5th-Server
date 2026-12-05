@@ -66,4 +66,13 @@ class FakeExchangeRepository implements ExchangeRepository {
     public List<Long> findIdsByOfferedSourcePostIdIn(Collection<Long> postIds) {
         return List.of();
     }
+
+    @Override
+    public List<Exchange> findActiveByPostIdOrderByCreatedAt(Long postId) {
+        return store.values().stream()
+                .filter(exchange -> exchange.getPostId().equals(postId))
+                .filter(exchange -> exchange.getStatus() == ExchangeStatus.ACTIVE)
+                .sorted(java.util.Comparator.comparing(Exchange::getCreatedAt).thenComparing(Exchange::getId))
+                .toList();
+    }
 }

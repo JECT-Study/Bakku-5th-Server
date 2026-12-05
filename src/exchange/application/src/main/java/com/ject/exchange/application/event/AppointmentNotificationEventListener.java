@@ -1,5 +1,6 @@
 package com.ject.exchange.application.event;
 
+import com.ject.common.core.time.ServiceTime;
 import com.ject.common.event.exchange.AppointmentCanceled;
 import com.ject.common.event.exchange.AppointmentCanceledByMemberWithdrawal;
 import com.ject.common.event.exchange.AppointmentCancellationSource;
@@ -61,6 +62,7 @@ public class AppointmentNotificationEventListener {
     private final PostPort postPort;
     private final ChatRoomPort chatRoomPort;
     private final ApplicationEventPublisher eventPublisher;
+    private final ServiceTime serviceTime;
 
     @TransactionalEventListener
     public void onProposed(AppointmentProposed event) {
@@ -126,6 +128,30 @@ public class AppointmentNotificationEventListener {
         }
     }
 
+    /**
+     * 제안 만료 커밋 뒤 양쪽에 각각 APPOINTMENT_PROPOSAL_EXPIRED를 요청한다. 상대 회원이 sender다 (AC-8, E-10-1, #261)
+     */
+    @TransactionalEventListener
+    public void onProposalExpired(AppointmentProposalExpired event) {
+        try {
+            Appointment appointment = appointmentRepository.findById(event.appointmentId()).orElse(null);
+            if (appointment == null) {
+                log.error("제안 만료 알림 발행 실패: 약속을 찾을 수 없음. appointmentId={}", event.appointmentId());
+                return;
+            }
+            RoomContext room = roomContextOf(event.exchangeId());
+            if (room == null) {
+                return;
+            }
+            notify(NotificationType.APPOINTMENT_PROPOSAL_EXPIRED, appointment.getProposerUserId(),
+                    appointment.getReceiverUserId(), room, key(event.appointmentId(), "proposal_expired"));
+            notify(NotificationType.APPOINTMENT_PROPOSAL_EXPIRED, appointment.getReceiverUserId(),
+                    appointment.getProposerUserId(), room, key(event.appointmentId(), "proposal_expired"));
+        } catch (RuntimeException e) {
+            log.error("약속 제안 만료 알림 발행 실패. appointmentId={}", event.appointmentId(), e);
+        }
+    }
+
     @TransactionalEventListener
     public void onCanceled(AppointmentCanceled event) {
         try {
@@ -140,13 +166,16 @@ public class AppointmentNotificationEventListener {
                 return;
             }
             Long cancelerId = cancelerOf(appointment, event.source());
-            if (cancelerId == null) {
+            if (event.source() == AppointmentCancellationSource.POST_CLEANUP) {
+                // 게시글 정리 자체가 원인이므로 상대 알림은 POST_DELETED로 단일화하고, 별도 APPOINTMENT_CANCELED는
+                // 만들지 않는다 (#245 확정 결정 2)
+            } else if (cancelerId == null) {
                 log.error("취소자를 확인할 수 없어 취소 알림을 건너뜀. appointmentId={}, source={}",
                         event.appointmentId(), event.source());
             } else {
                 notifyCanceledCounterpart(appointment, cancelerId, event.exchangeId(), event.appointmentId());
             }
-            notifyReopened(event.relatedPostIds(), event.exchangeId());
+            notifyReopened(event.relatedPostIds(), event.exchangeId(), event.occurredAt());
         } catch (RuntimeException e) {
             log.error("약속 취소 알림 발행 실패. appointmentId={}", event.appointmentId(), e);
         }
@@ -163,23 +192,47 @@ public class AppointmentNotificationEventListener {
             }
             notifyCanceledCounterpart(appointment, event.withdrawnMemberId(), appointment.getExchangeId(),
                     event.appointmentId());
-            notifyReopened(event.postIds(), appointment.getExchangeId());
+            // 탈퇴 이벤트는 occurredAt이 없어 같은 유스케이스 기준 시각이 없으므로 리스너의 now를 쓴다 (B-1, #261)
+            notifyReopened(event.postIds(), appointment.getExchangeId(), serviceTime.now());
         } catch (RuntimeException e) {
             log.error("탈퇴로 인한 약속 취소 알림 발행 실패. appointmentId={}", event.appointmentId(), e);
         }
     }
 
     /**
-     * 교환이 끝나면(완료) 남은 사전 알림 · 교환 확인 예약을 모두 취소한다. 완료는 #222 범위의 알림 종류가
-     * 아니므로 눈에 보이는 알림은 만들지 않는다
+     * 교환이 끝나면(완료) 남은 사전 알림 · 교환 확인 · 리마인드 · 자동 완료 예고 예약을 모두 취소한다. 자동
+     * 완료(autoCompleted=true)면 양쪽에 AUTO_COMPLETED를 한 번씩 요청한다. 수동 완료는 #222 범위의 알림
+     * 종류가 아니므로 완료 자체의 눈에 보이는 알림은 만들지 않는다 (F-03-1, #249)
      */
     @TransactionalEventListener
     public void onExchangeCompleted(ExchangeCompleted event) {
         try {
             cancelSchedules(event.appointmentId());
+            if (event.autoCompleted()) {
+                notifyAutoCompleted(event.appointmentId());
+            }
         } catch (RuntimeException e) {
             log.error("교환 완료로 인한 예약 취소 실패. appointmentId={}", event.appointmentId(), e);
         }
+    }
+
+    /**
+     * 자동 완료 커밋 뒤 양쪽에 AUTO_COMPLETED를 한 번씩 요청한다. 상대 회원이 sender다 (AC-8)
+     */
+    private void notifyAutoCompleted(Long appointmentId) {
+        Appointment appointment = appointmentRepository.findById(appointmentId).orElse(null);
+        if (appointment == null) {
+            log.error("자동 완료 알림 발행 실패: 약속을 찾을 수 없음. appointmentId={}", appointmentId);
+            return;
+        }
+        RoomContext room = roomContextOf(appointment.getExchangeId());
+        if (room == null) {
+            return;
+        }
+        notify(NotificationType.AUTO_COMPLETED, appointment.getProposerUserId(), appointment.getReceiverUserId(),
+                room, key(appointmentId, "auto_completed"));
+        notify(NotificationType.AUTO_COMPLETED, appointment.getReceiverUserId(), appointment.getProposerUserId(),
+                room, key(appointmentId, "auto_completed"));
     }
 
     private void notifyCanceledCounterpart(Appointment appointment, Long cancelerId, Long exchangeId,
@@ -210,11 +263,12 @@ public class AppointmentNotificationEventListener {
 
     /**
      * 같은 글(또는 첨부 글)에 걸려 있던 다른 방의 수락 대기 제안자들에게, 다시 약속을 잡을 수 있게 됐다고 알린다.
-     * 방마다 상대(게시자)가 보낸이고, 중복 없이 방 하나당 한 번만 보낸다 (AC-4 "게시자는 중복 없이 1건")
+     * 방마다 상대(게시자)가 보낸이고, 중복 없이 방 하나당 한 번만 보낸다 (AC-4 "게시자는 중복 없이 1건").
+     * 만료된 제안은 재오픈 알림 대상이 아니다 (AC-7, B-1, E-10-1, #261)
      */
-    private void notifyReopened(List<Long> relatedPostIds, Long excludedExchangeId) {
+    private void notifyReopened(List<Long> relatedPostIds, Long excludedExchangeId, Instant now) {
         List<Appointment> pending = appointmentRepository.findPendingProposalsInvolving(relatedPostIds,
-                excludedExchangeId);
+                excludedExchangeId, now);
         for (Appointment proposal : pending) {
             RoomContext room = roomContextOf(proposal.getExchangeId());
             if (room == null) {
@@ -240,13 +294,20 @@ public class AppointmentNotificationEventListener {
     }
 
     /**
-     * 확정 때 두 참여자 각각에게 사전 알림(SCHEDULED만, 지난 시각 제외)과 교환 확인을 예약한다 (AC-6~AC-8)
+     * 확정 때 두 참여자 각각에게 사전 알림(SCHEDULED만, 지난 시각 제외), 교환 확인, +24시간 미응답 리마인드,
+     * +48시간 자동 완료 예고를 예약한다 (AC-1, AC-2, AC-6~AC-8, #249)
      */
     private void scheduleReminderAndConfirmation(Appointment appointment, RoomContext room) {
         Instant confirmationOpensAt = appointment.confirmationOpensAt();
         if (confirmationOpensAt != null) {
             scheduleForBoth(NotificationType.EXCHANGE_CONFIRMATION, appointment, room, confirmationOpensAt,
                     AppointmentScheduleKeys.confirmationKey(appointment.getId()), "confirmation");
+            scheduleForBoth(NotificationType.EXCHANGE_CONFIRMATION_REMINDER, appointment, room,
+                    confirmationOpensAt.plus(Duration.ofDays(1)),
+                    AppointmentScheduleKeys.confirmationReminderKey(appointment.getId()), "confirmation_reminder");
+            scheduleForBoth(NotificationType.AUTO_COMPLETE_SOON, appointment, room,
+                    confirmationOpensAt.plus(Duration.ofDays(2)),
+                    AppointmentScheduleKeys.autoCompleteSoonKey(appointment.getId()), "auto_complete_soon");
         }
         if (appointment.getTime().type() == AppointmentTimeType.SCHEDULED) {
             Instant reminderAt = appointment.getTime().scheduledAt().minus(REMINDER_LEAD);
@@ -282,13 +343,19 @@ public class AppointmentNotificationEventListener {
     }
 
     /**
-     * 두 예약 키를 모두 취소한다. 이미 없는 예약 취소도 성공으로 처리된다(AC-9, listener의 기존 삭제 계약)
+     * 네 예약 키(사전 알림, 교환 확인, 24시간 리마인드, 48시간 자동 완료 예고)를 모두 취소한다. 이미 없는 예약
+     * 취소도 성공으로 처리된다(AC-9, listener의 기존 삭제 계약). 응답·취소·완료 등 약속이 끝나는 모든 경로가
+     * 이 메서드를 거쳐 네 예약을 함께 취소한다 (AC-4, #249)
      */
     private void cancelSchedules(Long appointmentId) {
         eventPublisher.publishEvent(NotificationRequested.cancelSchedule(NotificationType.APPOINTMENT_REMINDER,
                 AppointmentScheduleKeys.reminderKey(appointmentId)));
         eventPublisher.publishEvent(NotificationRequested.cancelSchedule(NotificationType.EXCHANGE_CONFIRMATION,
                 AppointmentScheduleKeys.confirmationKey(appointmentId)));
+        eventPublisher.publishEvent(NotificationRequested.cancelSchedule(NotificationType.EXCHANGE_CONFIRMATION_REMINDER,
+                AppointmentScheduleKeys.confirmationReminderKey(appointmentId)));
+        eventPublisher.publishEvent(NotificationRequested.cancelSchedule(NotificationType.AUTO_COMPLETE_SOON,
+                AppointmentScheduleKeys.autoCompleteSoonKey(appointmentId)));
     }
 
     private Long counterpartOf(Appointment appointment, Long memberId) {

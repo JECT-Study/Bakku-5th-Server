@@ -1,5 +1,6 @@
 package com.ject.notification.application;
 
+import com.ject.common.event.notification.NotificationTargetType;
 import com.ject.notification.application.port.NotificationRepository;
 import com.ject.notification.domain.domain.Notification;
 
@@ -79,6 +80,15 @@ class FakeNotificationRepository implements NotificationRepository {
                 .collect(Collectors.toSet());
         store.removeIf(notification -> expiredIds.contains(notification.getId()));
         return expiredIds.size();
+    }
+
+    @Override
+    public long deleteByTarget(Long receiverId, NotificationTargetType targetType, Long targetId) {
+        int before = store.size();
+        store.removeIf(notification -> notification.getReceiverId().equals(receiverId)
+                && targetType.equals(notification.getTargetType())
+                && targetId.equals(notification.getTargetId()));
+        return before - store.size();
     }
 
     private int markReadWhere(Predicate<Notification> condition, Instant readAt, Instant createdFrom) {

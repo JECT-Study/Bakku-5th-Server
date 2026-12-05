@@ -17,6 +17,8 @@ public enum ExchangeErrorCode implements ErrorCode {
     NOT_NEW_ITEM_OFFER("EXCHANGE_013", 409, "새로 작성 방식의 요청이 아닙니다."),
     NEW_ITEM_LOCKED("EXCHANGE_014", 409, "확정된 약속이 있어 아이템을 수정할 수 없습니다."),
     INVALID_IMAGE_KEY("EXCHANGE_015", 400, "사용할 수 없는 이미지입니다."),
+    NOT_POST_OWNER("EXCHANGE_016", 403, "게시글 작성자가 아닙니다."),
+    INVALID_COMPLETION_CANDIDATE("EXCHANGE_017", 409, "완료할 수 없는 후보입니다."),
 
     APPOINTMENT_NOT_FOUND("EXCHANGE_101", 404, "약속을 찾을 수 없습니다."),
     INVALID_SCHEDULED_AT("EXCHANGE_102", 400, "약속 시각이 올바르지 않습니다."),
@@ -27,8 +29,7 @@ public enum ExchangeErrorCode implements ErrorCode {
     SCHEDULED_AT_PASSED("EXCHANGE_107", 409, "약속 시각이 이미 지났습니다."),
     POST_RESERVED_ELSEWHERE("EXCHANGE_108", 409, "다른 분과 약속이 잡혀 있는 글입니다."),
     INVALID_APPOINTMENT_STATUS("EXCHANGE_109", 409, "처리할 수 없는 약속 상태입니다."),
-    // 출시 후 검토 (E-06-1, #117): 각자 알림 변경(A-7)에서만 썼다
-    // REMINDER_NOT_ALLOWED("EXCHANGE_110", 409, "지금 바로 약속은 알림을 설정할 수 없습니다."),
+    EXPIRED_APPOINTMENT("EXCHANGE_110", 409, "시간이 지나 만료된 약속이에요."),
     INVALID_OFFERED_ITEMS("EXCHANGE_111", 400, "교환할 물건 지정이 올바르지 않습니다."),
     ITEM_NOT_AVAILABLE("EXCHANGE_112", 409, "교환할 수 있는 아이템이 아닙니다."),
 

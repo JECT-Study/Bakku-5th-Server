@@ -118,9 +118,7 @@ class AppointmentRejectTest {
     void reject_pastOldExpiry_rejects() {
         Appointment proposal = proposal(AppointmentStatus.PROPOSED, scheduled(SCHEDULED_AT), NOW.minus(Duration.ofHours(1)));
 
-        Appointment result = proposal.reject(OWNER_ID, NOW);
-
-        assertEquals(AppointmentStatus.REJECTED, result.getStatus());
+        assertError(ExchangeErrorCode.PROPOSAL_NOT_ACTIVE, () -> proposal.reject(OWNER_ID, NOW));
     }
 
     @Test
@@ -129,7 +127,7 @@ class AppointmentRejectTest {
         Appointment proposal = proposal(AppointmentStatus.PROPOSED, new AppointmentTime(AppointmentTimeType.NOW, null),
                 NOW.minus(Duration.ofMinutes(1)));
 
-        assertEquals(AppointmentStatus.REJECTED, proposal.reject(OWNER_ID, NOW).getStatus());
+        assertError(ExchangeErrorCode.PROPOSAL_NOT_ACTIVE, () -> proposal.reject(OWNER_ID, NOW));
     }
 
     @Test

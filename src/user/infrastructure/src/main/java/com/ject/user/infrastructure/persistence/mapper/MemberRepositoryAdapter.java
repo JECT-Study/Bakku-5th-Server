@@ -102,6 +102,11 @@ public class MemberRepositoryAdapter implements MemberRepository {
         memberJpaRepository.increaseCompletedCount(ids, mannerPoints, clock.instant());
     }
 
+    @Override
+    public void addMannerScore(Long id, int points) {
+        memberJpaRepository.addMannerScore(id, points, clock.instant());
+    }
+
     /**
      * 확인 뒤 다른 회원이 같은 닉네임을 먼저 쓰면 lower(nickname) 고유 인덱스에서 걸린다 (결정 C8).
      */

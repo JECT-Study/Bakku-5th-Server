@@ -8,6 +8,8 @@ public final class AppointmentScheduleKeys {
 
     private static final String REMINDER_PREFIX = "appointment-reminder:";
     private static final String CONFIRMATION_PREFIX = "exchange-confirmation:";
+    private static final String CONFIRMATION_REMINDER_PREFIX = "exchange-confirmation-reminder:";
+    private static final String AUTO_COMPLETE_SOON_PREFIX = "auto-complete-soon:";
 
     private AppointmentScheduleKeys() {
     }
@@ -24,5 +26,19 @@ public final class AppointmentScheduleKeys {
      */
     public static String confirmationKey(Long appointmentId) {
         return CONFIRMATION_PREFIX + appointmentId;
+    }
+
+    /**
+     * 교환 확인 질문 개시 + 24시간 미응답 리마인드 예약 키 (#249)
+     */
+    public static String confirmationReminderKey(Long appointmentId) {
+        return CONFIRMATION_REMINDER_PREFIX + appointmentId;
+    }
+
+    /**
+     * 교환 확인 질문 개시 + 48시간 자동 완료 예고 예약 키 (#249)
+     */
+    public static String autoCompleteSoonKey(Long appointmentId) {
+        return AUTO_COMPLETE_SOON_PREFIX + appointmentId;
     }
 }

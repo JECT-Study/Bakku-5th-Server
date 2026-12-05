@@ -182,12 +182,7 @@ class GetCurrentAppointmentHandlerTest {
         appointmentRepository.preload(appointment(APPOINTMENT_ID, EXCHANGE_ID, AppointmentStatus.PROPOSED,
                 NOW.minus(Duration.ofHours(1)), SCHEDULED_AT));
 
-        AppointmentResult result = handler.handle(new GetCurrentAppointmentQuery(EXCHANGE_ID, REQUESTER_ID))
-                .orElseThrow();
-
-        assertEquals(APPOINTMENT_ID, result.id());
-        assertEquals(AppointmentStatus.PROPOSED, result.status());
-        assertNull(result.expiresAt());
+        assertTrue(handler.handle(new GetCurrentAppointmentQuery(EXCHANGE_ID, REQUESTER_ID)).isEmpty());
         assertEquals(0, appointmentRepository.saveCount());
     }
 
@@ -198,10 +193,7 @@ class GetCurrentAppointmentHandlerTest {
         appointmentRepository.preload(appointment(APPOINTMENT_ID, EXCHANGE_ID, AppointmentStatus.PROPOSED,
                 NOW, SCHEDULED_AT));
 
-        AppointmentResult result = handler.handle(new GetCurrentAppointmentQuery(EXCHANGE_ID, REQUESTER_ID))
-                .orElseThrow();
-
-        assertEquals(APPOINTMENT_ID, result.id());
+        assertTrue(handler.handle(new GetCurrentAppointmentQuery(EXCHANGE_ID, REQUESTER_ID)).isEmpty());
     }
 
     @Test
@@ -337,7 +329,7 @@ class GetCurrentAppointmentHandlerTest {
         AppointmentResult result = handler.handle(new GetCurrentAppointmentQuery(EXCHANGE_ID, REQUESTER_ID))
                 .orElseThrow();
 
-        assertTrue(result.otherActiveProposalsOnPost());
+        assertFalse(result.otherActiveProposalsOnPost());
     }
 
     @Test
@@ -350,7 +342,7 @@ class GetCurrentAppointmentHandlerTest {
         AppointmentResult result = handler.handle(new GetCurrentAppointmentQuery(EXCHANGE_ID, REQUESTER_ID))
                 .orElseThrow();
 
-        assertTrue(result.otherActiveProposalsOnPost());
+        assertFalse(result.otherActiveProposalsOnPost());
     }
 
     // ---- 종료된 교환 ----

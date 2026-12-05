@@ -30,4 +30,10 @@ public interface ExchangeRepository {
      * 주어진 글이 첨부(offered item의 sourcePostId)로 쓰인 교환 ID (중복 없음, chat 타임라인 역조회, #204)
      */
     List<Long> findIdsByOfferedSourcePostIdIn(Collection<Long> postIds);
+
+    /**
+     * 대상 글의 ACTIVE 교환을 요청 생성 시각 오름차순(동률이면 교환 ID 오름차순)으로 조회한다. 수동 완료 후보
+     * 조회의 기초 집합이다 (G-02-3, AC-1)
+     */
+    List<Exchange> findActiveByPostIdOrderByCreatedAt(Long postId);
 }

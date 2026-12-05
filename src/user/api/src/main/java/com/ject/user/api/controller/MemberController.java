@@ -18,22 +18,24 @@ import com.ject.user.api.dto.response.MyInfoResponse;
 import com.ject.user.api.dto.response.NicknameAvailabilityResponse;
 import com.ject.user.api.dto.response.NicknameUpdateResponse;
 import com.ject.user.api.dto.response.NoShowResponse;
+import com.ject.user.api.dto.response.NoShowSummaryResponse;
 import com.ject.user.api.dto.response.WithdrawalNoticeResponse;
 import com.ject.user.application.dto.MarketingConsent;
 import com.ject.user.application.dto.MemberProfile;
 import com.ject.user.application.dto.MyInfo;
+import com.ject.user.application.dto.MyNoShows;
 import com.ject.user.application.dto.NicknameChange;
 import com.ject.user.application.dto.NicknameAvailability;
+import com.ject.user.application.dto.NoShowSummary;
 import com.ject.user.application.service.MemberProfileService;
 import com.ject.user.application.service.MemberService;
 import com.ject.user.application.service.NicknameService;
+import com.ject.user.application.service.NoShowQueryService;
 import com.ject.user.application.service.WithdrawalNoticeService;
 import com.ject.user.application.service.WithdrawalService;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-
-import static com.ject.user.api.controller.UserStubData.NOW;
 
 @RestController
 public class MemberController implements MemberApi {
@@ -43,17 +45,19 @@ public class MemberController implements MemberApi {
     private final MemberProfileService memberProfileService;
     private final WithdrawalService withdrawalService;
     private final WithdrawalNoticeService withdrawalNoticeService;
+    private final NoShowQueryService noShowQueryService;
     private final ServiceTime serviceTime;
 
     public MemberController(NicknameService nicknameService, MemberService memberService,
                             MemberProfileService memberProfileService,
                             WithdrawalService withdrawalService, WithdrawalNoticeService withdrawalNoticeService,
-                            ServiceTime serviceTime) {
+                            NoShowQueryService noShowQueryService, ServiceTime serviceTime) {
         this.nicknameService = nicknameService;
         this.memberService = memberService;
         this.memberProfileService = memberProfileService;
         this.withdrawalService = withdrawalService;
         this.withdrawalNoticeService = withdrawalNoticeService;
+        this.noShowQueryService = noShowQueryService;
         this.serviceTime = serviceTime;
     }
 
@@ -72,11 +76,13 @@ public class MemberController implements MemberApi {
         MyInfo info = memberService.getMyInfo(memberId);
         Gender gender = info.gender() == null ? null : Gender.valueOf(info.gender());
         MannerTier mannerTier = info.mannerTier() == null ? null : MannerTier.valueOf(info.mannerTier());
-        // 노쇼는 구현 전, 받은 후기는 출시 후
+        NoShowSummary noShow = noShowQueryService.getSummary(memberId);
+        // 받은 후기는 출시 후라 null이다
         return ApiResponse.success(new MyInfoResponse(info.userId(), info.nickname(),
                 SocialProvider.valueOf(info.provider()), info.birthDate(), gender,
                 info.completedCount(), serviceTime.toOffset(info.nicknameChangeableAt()), info.marketingAgreed(),
-                serviceTime.toOffset(info.createdAt()), info.mannerScore(), mannerTier, null, null,
+                serviceTime.toOffset(info.createdAt()), info.mannerScore(), mannerTier, null,
+                new NoShowSummaryResponse(noShow.confirmedCount(), noShow.pendingCount()),
                 info.warningCount(), serviceTime.toOffset(info.restrictedUntil())));
     }
 
@@ -117,8 +123,13 @@ public class MemberController implements MemberApi {
     }
 
     @Override
-    public ApiResponse<CursorPageResponse<NoShowResponse>> getNoShows(String cursor, Integer size) {
-        return ApiResponse.success(new CursorPageResponse<>(List.of(
-                new NoShowResponse(7L, NOW.plusDays(23), "홍대입구역 9번 출구", "하치와레러버", NoShowStatus.PENDING)), null, false));
+    public ApiResponse<CursorPageResponse<NoShowResponse>> getNoShows(Long memberId, String cursor, Integer size) {
+        MyNoShows noShows = noShowQueryService.getMyNoShows(memberId, NoShowCursor.decode(cursor), size);
+        List<NoShowResponse> content = noShows.items().stream()
+                .map(item -> new NoShowResponse(item.noShowId(), serviceTime.toOffset(item.scheduledAt()),
+                        item.placeName(), item.counterpartNickname(), NoShowStatus.valueOf(item.status())))
+                .toList();
+        return ApiResponse.success(new CursorPageResponse<>(content,
+                NoShowCursor.encode(noShows.nextAppointmentId()), noShows.hasNext()));
     }
 }

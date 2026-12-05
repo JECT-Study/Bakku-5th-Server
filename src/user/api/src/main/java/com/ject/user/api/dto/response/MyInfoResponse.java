@@ -8,7 +8,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
-@Schema(description = "내 정보. 마이페이지 요약 · 내 프로필에 사용. 구현 전 · 출시 후 필드는 지금 null")
+@Schema(description = "내 정보. 마이페이지 요약 · 내 프로필에 사용. 출시 후 기능인 받은 후기만 null")
 public record MyInfoResponse(
         @Schema(description = "회원 ID", example = "101")
         Long userId,
@@ -48,7 +48,7 @@ public record MyInfoResponse(
         @Schema(description = "받은 후기 단계별 개수. 출시 후라 지금은 null", nullable = true)
         ReceivedReviewsResponse receivedReviews,
 
-        @Schema(description = "노쇼 기록 요약. 구현 전이라 지금은 null", nullable = true)
+        @Schema(description = "노쇼 기록 요약. 인정 N회 · 확인 중 N건 (G-03-1)")
         NoShowSummaryResponse noShow,
 
         @Schema(description = "위반 경고 누적 횟수. 신고 처리에서 경고로 기록된 건수", example = "0")

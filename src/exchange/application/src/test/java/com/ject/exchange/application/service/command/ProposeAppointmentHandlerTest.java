@@ -105,7 +105,7 @@ class ProposeAppointmentHandlerTest {
         assertEquals(SCHEDULED_AT, saved.getTime().scheduledAt());
         assertEquals(PLACE, saved.getPlace());
         assertEquals(List.of(ITEM_31), saved.getItemIds().values());
-        assertNull(saved.getExpiresAt());
+        assertEquals(NOW.plus(Duration.ofHours(24)), saved.getExpiresAt());
         assertEquals(30, saved.getProposerReminderOffsetMinutes());
         assertNull(saved.getReceiverReminderOffsetMinutes());
         assertNull(saved.getConfirmedAt());
@@ -165,7 +165,7 @@ class ProposeAppointmentHandlerTest {
         Appointment saved = appointmentRepository.findById(appointmentId).orElseThrow();
         assertEquals(AppointmentTimeType.NOW, saved.getTime().type());
         assertNull(saved.getTime().scheduledAt());
-        assertNull(saved.getExpiresAt());
+        assertEquals(NOW.plus(Duration.ofHours(24)), saved.getExpiresAt());
         assertNull(saved.getProposerReminderOffsetMinutes());
     }
 
@@ -180,7 +180,7 @@ class ProposeAppointmentHandlerTest {
         Appointment saved = appointmentRepository.findById(appointmentId).orElseThrow();
         assertEquals(AppointmentTimeType.NOW, saved.getTime().type());
         assertNull(saved.getTime().scheduledAt());
-        assertNull(saved.getExpiresAt());
+        assertEquals(NOW.plus(Duration.ofHours(24)), saved.getExpiresAt());
     }
 
     @Test
@@ -193,7 +193,7 @@ class ProposeAppointmentHandlerTest {
                 List.of(ITEM_31)));
 
         Appointment saved = appointmentRepository.findById(appointmentId).orElseThrow();
-        assertNull(saved.getExpiresAt());
+        assertEquals(oneHourLater, saved.getExpiresAt());
         assertEquals(30, saved.getProposerReminderOffsetMinutes());
     }
 
@@ -427,8 +427,8 @@ class ProposeAppointmentHandlerTest {
     }
 
     @Test
-    @DisplayName("제안 후 25시간이 지나 옛 만료 시각이 지난 PROPOSED가 있으면 APPOINTMENT_ALREADY_EXISTS이고 저장하지 않는다")
-    void handle_pastOldExpiryProposal_throwsAlreadyExists() {
+    @DisplayName("만료 시각이 지난 PROPOSED가 있으면 새 제안을 저장한다")
+    void handle_pastExpiryProposal_savesNewProposal() {
         exchangeRepository.preload(twoPostItemExchange(ExchangeStatus.ACTIVE));
         Appointment stale = Appointment.of(501L, EXCHANGE_ID, OWNER_ID, REQUESTER_ID, AppointmentStatus.PROPOSED,
                 new AppointmentTime(AppointmentTimeType.SCHEDULED, Instant.parse("2026-10-28T06:00:00Z")),
@@ -436,19 +436,19 @@ class ProposeAppointmentHandlerTest {
                 NOW.minus(Duration.ofHours(25)), NOW.minus(Duration.ofHours(25)));
         appointmentRepository.preload(stale);
 
-        assertRejected(ExchangeErrorCode.APPOINTMENT_ALREADY_EXISTS,
-                () -> handler.handle(scheduledCommand(REQUESTER_ID, List.of(ITEM_31))));
+        handler.handle(scheduledCommand(REQUESTER_ID, List.of(ITEM_31)));
+        assertEquals(1, appointmentRepository.saveCount());
         assertEquals(AppointmentStatus.PROPOSED, appointmentRepository.findById(501L).orElseThrow().getStatus());
     }
 
     @Test
-    @DisplayName("옛 만료 시각이 정확히 지금인 PROPOSED가 있으면 APPOINTMENT_ALREADY_EXISTS")
-    void handle_proposalAtOldExpiry_throwsAlreadyExists() {
+    @DisplayName("만료 시각이 정확히 지금인 PROPOSED가 있으면 새 제안을 저장한다")
+    void handle_proposalAtExpiry_savesNewProposal() {
         exchangeRepository.preload(twoPostItemExchange(ExchangeStatus.ACTIVE));
         appointmentRepository.preload(existing(EXCHANGE_ID, OWNER_ID, REQUESTER_ID, AppointmentStatus.PROPOSED, NOW));
 
-        assertRejected(ExchangeErrorCode.APPOINTMENT_ALREADY_EXISTS,
-                () -> handler.handle(scheduledCommand(REQUESTER_ID, List.of(ITEM_31))));
+        handler.handle(scheduledCommand(REQUESTER_ID, List.of(ITEM_31)));
+        assertEquals(1, appointmentRepository.saveCount());
     }
 
     @Test
