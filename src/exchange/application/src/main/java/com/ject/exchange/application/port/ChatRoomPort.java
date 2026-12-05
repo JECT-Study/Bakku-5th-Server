@@ -3,6 +3,8 @@ package com.ject.exchange.application.port;
 import com.ject.exchange.application.dto.dto.ChatRoomInfo;
 import com.ject.exchange.application.dto.dto.ChatRoomNotificationSetting;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -49,5 +51,20 @@ public interface ChatRoomPort {
      */
     default Optional<ChatRoomNotificationSetting> findNotificationSettingByExchangeId(Long exchangeId) {
         return Optional.empty();
+    }
+
+    /**
+     * 교환 ID 목록으로 연결된 채팅방 링크를 일괄 조회한다. 교환 내역 목록이 N+1 없이 각 항목의 입장 가능 여부를
+     * 표시하는 데 쓴다 (#287, G-04-1).
+     * <p>
+     * 기본 구현은 항상 빈 Map이다. 기존 테스트 Fake까지 함께 고치지 않아도 되도록 default로 두었으니, 실제 어댑터
+     * ({@code ChatRoomAdapter})는 반드시 재정의한다.
+     *
+     * @param exchangeIds 교환 ID 목록 (중복 가능)
+     * @param memberId    조회 기준 회원(조회자) ID
+     * @return 교환 ID별 채팅방 정보. 방이 없거나 memberId가 참여자가 아닌 교환 ID는 포함하지 않는다
+     */
+    default Map<Long, ChatRoomInfo> findAllLinksByExchangeIds(Collection<Long> exchangeIds, Long memberId) {
+        return Map.of();
     }
 }

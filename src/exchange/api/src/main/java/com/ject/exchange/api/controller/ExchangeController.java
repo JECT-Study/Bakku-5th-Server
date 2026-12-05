@@ -9,13 +9,17 @@ import com.ject.exchange.api.dto.request.CompleteExchangeManuallyRequest;
 import com.ject.exchange.api.dto.request.CreateExchangeRequest;
 import com.ject.exchange.api.dto.request.NewItemRequest;
 import com.ject.exchange.api.dto.response.CompleteExchangeManuallyResponse;
+import com.ject.exchange.api.dto.response.ExchangeHistoryPageResponse;
 import com.ject.exchange.api.dto.response.ExchangeResponse;
 import com.ject.exchange.api.dto.response.ManualCompletionCandidateResponse;
 import com.ject.exchange.application.dto.command.UpdateNewItemCommand;
+import com.ject.exchange.application.dto.dto.ExchangeHistoryPageResult;
 import com.ject.exchange.application.dto.dto.ExchangeResult;
 import com.ject.exchange.application.dto.dto.ManualCompletionCandidateResult;
+import com.ject.exchange.application.dto.query.GetExchangeHistoryQuery;
 import com.ject.exchange.application.dto.query.GetExchangeQuery;
 import com.ject.exchange.application.dto.query.GetManualCompletionCandidatesQuery;
+import com.ject.exchange.domain.domain.history.ExchangeHistoryFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -72,5 +76,17 @@ public class ExchangeController implements ExchangeApi {
                                                                                   CompleteExchangeManuallyRequest request) {
         Long exchangeId = commandBus.send(request.toCommand(postId, memberId));
         return ApiResponse.success(CompleteExchangeManuallyResponse.from(exchangeId));
+    }
+
+    @Override
+    public ApiResponse<ExchangeHistoryPageResponse> getExchangeHistory(Long memberId, ExchangeHistoryFilter result,
+                                                                        String cursor, Integer size) {
+        ExchangeHistoryPageResult pageResult = queryBus.send(GetExchangeHistoryQuery.builder()
+                .viewerId(memberId)
+                .filter(result)
+                .cursor(cursor)
+                .size(size)
+                .build());
+        return ApiResponse.success(ExchangeHistoryPageResponse.from(pageResult));
     }
 }

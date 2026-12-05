@@ -19,6 +19,7 @@ public enum ExchangeErrorCode implements ErrorCode {
     INVALID_IMAGE_KEY("EXCHANGE_015", 400, "사용할 수 없는 이미지입니다."),
     NOT_POST_OWNER("EXCHANGE_016", 403, "게시글 작성자가 아닙니다."),
     INVALID_COMPLETION_CANDIDATE("EXCHANGE_017", 409, "완료할 수 없는 후보입니다."),
+    INVALID_HISTORY_CURSOR("EXCHANGE_018", 400, "유효하지 않은 cursor입니다."),
 
     APPOINTMENT_NOT_FOUND("EXCHANGE_101", 404, "약속을 찾을 수 없습니다."),
     INVALID_SCHEDULED_AT("EXCHANGE_102", 400, "약속 시각이 올바르지 않습니다."),
