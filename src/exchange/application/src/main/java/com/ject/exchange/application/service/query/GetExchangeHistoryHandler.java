@@ -136,7 +136,7 @@ public class GetExchangeHistoryHandler implements QueryHandler<GetExchangeHistor
         Long chatRoomId = chatRoomAvailable ? chatLink.chatRoomId() : null;
 
         return new ExchangeHistoryItemResult(history.exchangeId(), chatRoomId, chatRoomAvailable, myItemNames,
-                counterpartItemName, counterpartNickname,
+                counterpartItemName, counterpartId, counterpartNickname,
                 history.completed() ? ExchangeHistoryResult.COMPLETED : ExchangeHistoryResult.NOT_MET_OR_CANCELED,
                 history.resolvedAt(), history.autoCompleted());
     }
