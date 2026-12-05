@@ -14,8 +14,12 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Repository
 @RequiredArgsConstructor
@@ -70,6 +74,31 @@ public class JpaChatRoomRepository implements ChatRoomRepository {
         return chatRoomEntityRepository.findByPostIdIn(postIds).stream()
                 .map(this::toDomain)
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, ChatRoom> findAllByExchangeIdIn(Collection<Long> exchangeIds, Long memberId) {
+        if (exchangeIds.isEmpty()) {
+            return Map.of();
+        }
+        List<ChatRoomEntity> rooms = chatRoomEntityRepository.findByExchangeIdIn(exchangeIds);
+        if (rooms.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> roomIds = rooms.stream().map(ChatRoomEntity::getId).toList();
+        Map<Long, ChatParticipantEntity> targetParticipantByRoomId = chatParticipantEntityRepository
+                .findByChatRoomIdInAndMemberId(roomIds, memberId).stream()
+                .collect(Collectors.toMap(participant -> participant.getChatRoom().getId(), Function.identity()));
+
+        Map<Long, ChatRoom> roomsByExchangeId = new HashMap<>();
+        for (ChatRoomEntity room : rooms) {
+            ChatParticipantEntity targetParticipant = targetParticipantByRoomId.get(room.getId());
+            if (targetParticipant != null) {
+                roomsByExchangeId.put(room.getExchangeId(), ChatRoomMapper.toDomain(room, List.of(targetParticipant)));
+            }
+        }
+        return roomsByExchangeId;
     }
 
     private ChatRoom toDomain(ChatRoomEntity entity) {
