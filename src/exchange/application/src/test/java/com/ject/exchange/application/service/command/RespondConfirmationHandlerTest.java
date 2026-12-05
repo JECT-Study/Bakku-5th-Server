@@ -1083,7 +1083,7 @@ class RespondConfirmationHandlerTest {
 
     private AcceptAppointmentHandler acceptHandlerAt(Instant now) {
         return new AcceptAppointmentHandler(appointmentRepository, exchangeRepository, postLockRepository,
-                postPort, serviceTime(now), event -> { });
+                postPort, new FakeUserPort(), serviceTime(now), event -> { });
     }
 
     private static ServiceTime serviceTime(Instant now) {

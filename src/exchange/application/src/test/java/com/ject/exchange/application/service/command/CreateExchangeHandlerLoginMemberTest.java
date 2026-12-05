@@ -10,6 +10,7 @@ import com.ject.exchange.domain.exception.ExchangeException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.function.Executable;
 
 import java.util.List;
@@ -34,6 +35,8 @@ class CreateExchangeHandlerLoginMemberTest {
     private FakeExchangeRepository exchangeRepository;
     private FakePostPort postPort;
     private FakeUserPort userPort;
+    private FakeImagePort imagePort;
+    private FakeChatRoomPort chatRoomPort;
     private CreateExchangeHandler handler;
 
     @BeforeEach
@@ -41,7 +44,9 @@ class CreateExchangeHandlerLoginMemberTest {
         exchangeRepository = new FakeExchangeRepository();
         postPort = new FakePostPort();
         userPort = new FakeUserPort();
-        handler = new CreateExchangeHandler(exchangeRepository, postPort, userPort, new FakeImagePort(), new FakeChatRoomPort());
+        imagePort = new FakeImagePort();
+        chatRoomPort = new FakeChatRoomPort();
+        handler = new CreateExchangeHandler(exchangeRepository, postPort, userPort, imagePort, chatRoomPort);
 
         postPort.register(new PostInfo(POST_P, "치이카와 교환해요", null, MEMBER_B, PostInfo.Status.AVAILABLE));
         postPort.register(new PostInfo(POST_Q_OF_A, "우사기 미니 피규어", null, MEMBER_A, PostInfo.Status.AVAILABLE));
@@ -49,6 +54,36 @@ class CreateExchangeHandlerLoginMemberTest {
     }
 
     // ---- AC-1 · AC-8 (#74) ----
+
+    @Test
+    @Tag("304-exchange-restriction-write-guard")
+    @Tag("AC:304-exchange-restriction-write-guard:AC-1")
+    @DisplayName("이용 제한 요청자는 교환을 만들지 않고 EXCHANGE_019다")
+    void handle_restrictedRequester_throwsMemberRestrictedWithoutExternalWrites() {
+        userPort.restrict(MEMBER_A);
+
+        ExchangeException exception = assertThrows(ExchangeException.class,
+                () -> handler.handle(newItemCommand(MEMBER_A, POST_P)));
+
+        assertEquals(ExchangeErrorCode.MEMBER_RESTRICTED, exception.getErrorCode());
+        assertEquals(0, exchangeRepository.saveCount());
+        assertEquals(0, imagePort.calls().size());
+        assertEquals(0, chatRoomPort.createCount());
+    }
+
+    @Test
+    @Tag("304-exchange-restriction-write-guard")
+    @Tag("AC:304-exchange-restriction-write-guard:AC-4")
+    @DisplayName("이용 제한을 해제하면 교환 요청을 다시 저장한다")
+    void handle_liftedRestriction_savesExchange() {
+        userPort.restrict(MEMBER_A);
+        userPort.liftRestriction(MEMBER_A);
+
+        Long exchangeId = handler.handle(newItemCommand(MEMBER_A, POST_P));
+
+        assertNotNull(exchangeId);
+        assertEquals(1, exchangeRepository.storedCount());
+    }
 
     @Test
     @DisplayName("차단 관계가 없으면 커맨드의 요청자로 교환이 저장된다")

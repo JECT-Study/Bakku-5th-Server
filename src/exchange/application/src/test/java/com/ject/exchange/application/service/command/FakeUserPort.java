@@ -18,6 +18,7 @@ class FakeUserPort implements UserPort {
 
     private final Map<Long, UserInfo> users = new HashMap<>();
     private final Set<List<Long>> blocks = new HashSet<>();
+    private final Set<Long> restrictedMemberIds = new HashSet<>();
     private final List<List<Long>> blockChecks = new ArrayList<>();
 
     @Override
@@ -35,6 +36,11 @@ class FakeUserPort implements UserPort {
                 || blocks.contains(List.of(otherMemberId, memberId));
     }
 
+    @Override
+    public boolean isRestricted(Long memberId) {
+        return restrictedMemberIds.contains(memberId);
+    }
+
     void register(UserInfo user) {
         users.put(user.id(), user);
     }
@@ -46,6 +52,14 @@ class FakeUserPort implements UserPort {
 
     void unblock(Long blockerId, Long blockedId) {
         blocks.remove(List.of(blockerId, blockedId));
+    }
+
+    void restrict(Long memberId) {
+        restrictedMemberIds.add(memberId);
+    }
+
+    void liftRestriction(Long memberId) {
+        restrictedMemberIds.remove(memberId);
     }
 
     List<List<Long>> blockChecks() {

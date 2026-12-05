@@ -29,13 +29,15 @@ class UserAdapterTest {
 
     private FakeMemberSummaryQuery memberSummaryQuery;
     private FakeBlockRelationQuery blockRelationQuery;
+    private FakeMemberRestrictionQuery memberRestrictionQuery;
     private UserAdapter userAdapter;
 
     @BeforeEach
     void setUp() {
         memberSummaryQuery = new FakeMemberSummaryQuery();
         blockRelationQuery = new FakeBlockRelationQuery();
-        userAdapter = new UserAdapter(memberSummaryQuery, blockRelationQuery);
+        memberRestrictionQuery = new FakeMemberRestrictionQuery();
+        userAdapter = new UserAdapter(memberSummaryQuery, blockRelationQuery, memberRestrictionQuery);
     }
 
     @Test
@@ -146,6 +148,15 @@ class UserAdapterTest {
         userAdapter.isBlocked(MEMBER_A, MEMBER_B);
 
         assertEquals(List.of(List.of(MEMBER_A, MEMBER_B)), blockRelationQuery.isBlockedCalls());
+    }
+
+    @Test
+    @DisplayName("이용 제한 조회 결과를 그대로 반환한다")
+    void isRestricted_delegatesRestrictionState() {
+        memberRestrictionQuery.restrict(MEMBER_A);
+
+        assertTrue(userAdapter.isRestricted(MEMBER_A));
+        assertFalse(userAdapter.isRestricted(MEMBER_B));
     }
 
     private static Map<Long, UserInfo> byId(List<UserInfo> users) {

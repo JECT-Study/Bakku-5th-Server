@@ -603,7 +603,7 @@ class WithdrawAppointmentHandlerTest {
 
     private AcceptAppointmentHandler acceptHandler() {
         return new AcceptAppointmentHandler(appointmentRepository, exchangeRepository, postLockRepository,
-                postPort, serviceTime, event -> { });
+                postPort, new FakeUserPort(), serviceTime, event -> { });
     }
 
     private RejectAppointmentHandler rejectHandler() {
