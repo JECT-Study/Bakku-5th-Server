@@ -26,6 +26,9 @@ public record ExchangeHistoryItemResponse(
         @Schema(description = "상대 제품명", example = "무선 키보드")
         String counterpartItemName,
 
+        @Schema(description = "상대 회원 ID. 상대가 탈퇴해도 교환에 저장된 ID로 응답하며 null이 아니다", example = "2")
+        Long counterpartMemberId,
+
         @Schema(description = "상대 닉네임. 탈퇴 시 \"탈퇴한 사용자\"", example = "바쿠")
         String counterpartNickname,
 
@@ -47,6 +50,7 @@ public record ExchangeHistoryItemResponse(
                 result.chatRoomAvailable(),
                 result.myItemNames(),
                 result.counterpartItemName(),
+                result.counterpartMemberId(),
                 result.counterpartNickname(),
                 EnumMapper.map(result.result(), ExchangeHistoryResult.class),
                 toSeoul(result.resolvedAt()),

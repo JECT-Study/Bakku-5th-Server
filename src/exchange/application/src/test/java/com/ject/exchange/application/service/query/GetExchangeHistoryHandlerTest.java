@@ -62,6 +62,7 @@ class GetExchangeHistoryHandlerTest {
         assertEquals(1, result.items().size());
         assertEquals(List.of("내 마우스", "내 패드"), result.items().get(0).myItemNames());
         assertEquals("받을 키보드", result.items().get(0).counterpartItemName());
+        assertEquals(COUNTERPART_ID, result.items().get(0).counterpartMemberId());
         assertEquals("상대방", result.items().get(0).counterpartNickname());
         assertEquals(300L, result.items().get(0).chatRoomId());
         assertEquals(true, result.items().get(0).chatRoomAvailable());
@@ -95,6 +96,7 @@ class GetExchangeHistoryHandlerTest {
         // then
         assertEquals(List.of("내 피규어"), result.items().get(0).myItemNames());
         assertEquals("상대의 새 제품", result.items().get(0).counterpartItemName());
+        assertEquals(COUNTERPART_ID, result.items().get(0).counterpartMemberId());
         assertEquals("탈퇴한 사용자", result.items().get(0).counterpartNickname());
         assertEquals(null, result.items().get(0).chatRoomId());
         assertEquals(false, result.items().get(0).chatRoomAvailable());

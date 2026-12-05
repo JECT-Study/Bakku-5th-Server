@@ -11,6 +11,7 @@ import java.util.List;
  * @param chatRoomAvailable   채팅방 입장 가능 여부
  * @param myItemNames         내 제품명 목록
  * @param counterpartItemName 상대 제품명
+ * @param counterpartMemberId 상대 회원 ID
  * @param counterpartNickname 상대 닉네임. 탈퇴 시 "탈퇴한 사용자"
  * @param result              결과 분류
  * @param resolvedAt          결과 확정 시각
@@ -22,6 +23,7 @@ public record ExchangeHistoryItemResult(
         boolean chatRoomAvailable,
         List<String> myItemNames,
         String counterpartItemName,
+        Long counterpartMemberId,
         String counterpartNickname,
         ExchangeHistoryResult result,
         Instant resolvedAt,
