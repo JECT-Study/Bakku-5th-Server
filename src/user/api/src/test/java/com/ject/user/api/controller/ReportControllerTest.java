@@ -91,7 +91,7 @@ class ReportControllerTest {
         ReportCommand received;
 
         StubReportService() {
-            super(null, null, null);
+            super(null, null, null, null);
         }
 
         @Override

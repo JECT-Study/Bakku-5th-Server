@@ -53,7 +53,7 @@ class NoShowOpsServiceTest {
         ServiceTime serviceTime = new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul")));
         OperationNoticeSender noticeSender = new OperationNoticeSender(publishedEvents::add);
         MemberOpsService memberOpsService = new MemberOpsService(memberRepository, new FakeRefreshTokenRepository(),
-                noticeSender, serviceTime);
+                noticeSender, event -> { }, serviceTime);
         noShowOpsService = new NoShowOpsService(noShowRecordRepository, memberRepository, memberOpsService,
                 noticeSender, serviceTime);
         memberId = saveMember("쿠로미덕후");

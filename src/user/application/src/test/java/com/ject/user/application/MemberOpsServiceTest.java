@@ -1,6 +1,7 @@
 package com.ject.user.application;
 
 import com.ject.common.core.time.ServiceTime;
+import com.ject.common.event.member.MemberRestricted;
 import com.ject.common.event.notification.NotificationRequested;
 import com.ject.common.event.notification.NotificationTargetType;
 import com.ject.common.event.notification.NotificationType;
@@ -48,7 +49,7 @@ class MemberOpsServiceTest {
         refreshTokenRepository = new FakeRefreshTokenRepository();
         publishedEvents = new ArrayList<>();
         memberOpsService = new MemberOpsService(memberRepository, refreshTokenRepository,
-                new OperationNoticeSender(publishedEvents::add),
+                new OperationNoticeSender(publishedEvents::add), publishedEvents::add,
                 new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))));
     }
 
@@ -67,6 +68,38 @@ class MemberOpsServiceTest {
         assertEquals(UNTIL, member.getRestrictedUntil());
         assertTrue(member.isRestrictedAt(NOW));
         assertEquals(OperationNoticeKind.RESTRICTED.name(), noticeKindOf(memberId));
+    }
+
+    @Test
+    @DisplayName("제한 · 정지는 확정 약속을 취소할 수 있게 MemberRestricted를 발행한다")
+    void publishesMemberRestricted() {
+        // given
+        Long restrictedId = saveMember("쿠로미덕후");
+        Long bannedId = saveMember("하치와레러버");
+
+        // when
+        memberOpsService.restrict(restrictedId, UNTIL);
+        memberOpsService.ban(bannedId);
+
+        // then
+        assertEquals(new MemberRestricted(restrictedId, UNTIL, false, NOW), restrictionEventOf(restrictedId));
+        assertEquals(new MemberRestricted(bannedId, null, true, NOW), restrictionEventOf(bannedId));
+    }
+
+    @Test
+    @DisplayName("제한 해제는 취소한 약속을 되살리지 않아 MemberRestricted를 발행하지 않는다")
+    void liftRestrictionPublishesNoRestrictionEvent() {
+        // given
+        Long memberId = saveMember("쿠로미덕후");
+        memberOpsService.restrict(memberId, UNTIL);
+        publishedEvents.clear();
+
+        // when
+        memberOpsService.liftRestriction(memberId);
+
+        // then
+        assertNull(restrictionEventOf(memberId));
+        assertEquals(OperationNoticeKind.RESTRICTION_LIFTED.name(), noticeKindOf(memberId));
     }
 
     @Test
@@ -174,9 +207,25 @@ class MemberOpsServiceTest {
         assertTrue(publishedEvents.isEmpty());
     }
 
+    private MemberRestricted restrictionEventOf(Long memberId) {
+        return publishedEvents.stream()
+                .filter(MemberRestricted.class::isInstance)
+                .map(MemberRestricted.class::cast)
+                .filter(event -> event.memberId().equals(memberId))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
+     * 조치 1건이 보낸 운영 안내를 찾는다. 제한 · 정지는 {@link MemberRestricted}도 함께 발행한다.
+     */
     private String noticeKindOf(Long memberId) {
-        assertEquals(1, publishedEvents.size());
-        NotificationRequested event = (NotificationRequested) publishedEvents.getFirst();
+        List<NotificationRequested> notices = publishedEvents.stream()
+                .filter(NotificationRequested.class::isInstance)
+                .map(NotificationRequested.class::cast)
+                .toList();
+        assertEquals(1, notices.size());
+        NotificationRequested event = notices.getFirst();
         assertEquals(NotificationType.OPERATION_NOTICE, event.type());
         assertEquals(List.of(memberId), event.receiverIds());
         assertNull(event.senderId());

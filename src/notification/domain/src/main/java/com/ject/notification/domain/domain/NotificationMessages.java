@@ -29,6 +29,7 @@ public final class NotificationMessages {
         SENTENCES.put(NotificationType.APPOINTMENT_CANCELED, "약속이 취소됐어요");
         SENTENCES.put(NotificationType.APPOINTMENT_REOPENED, "다시 약속을 잡을 수 있어요");
         SENTENCES.put(NotificationType.APPOINTMENT_PROPOSAL_AUTO_CANCELED, "보낸 약속 제안이 취소됐어요");
+        SENTENCES.put(NotificationType.APPOINTMENT_PROPOSAL_EXPIRED, "약속 제안이 만료됐어요");
         SENTENCES.put(NotificationType.EXCHANGE_CONFIRMATION, "교환은 잘 하셨나요?");
         SENTENCES.put(NotificationType.POST_UPDATED, "교환글 정보가 바뀌었어요");
         SENTENCES.put(NotificationType.POST_DELETED, "교환글이 삭제됐어요");

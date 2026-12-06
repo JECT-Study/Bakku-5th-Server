@@ -23,6 +23,7 @@ import com.ject.exchange.domain.exception.ExchangeException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -31,6 +32,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -70,6 +72,8 @@ class AcceptAppointmentHandlerTest {
     private FakeAppointmentRepository appointmentRepository;
     private FakePostLockRepository postLockRepository;
     private FakePostPort postPort;
+    private FakeUserPort userPort;
+    private List<Object> publishedEvents;
     private ServiceTime serviceTime;
     private AcceptAppointmentHandler handler;
 
@@ -79,9 +83,11 @@ class AcceptAppointmentHandlerTest {
         appointmentRepository = new FakeAppointmentRepository(exchangeRepository, NOW);
         postLockRepository = new FakePostLockRepository(appointmentRepository);
         postPort = new FakePostPort();
+        userPort = new FakeUserPort();
+        publishedEvents = new ArrayList<>();
         serviceTime = new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul")));
         handler = new AcceptAppointmentHandler(appointmentRepository, exchangeRepository, postLockRepository,
-                postPort, serviceTime, event -> { });
+                postPort, userPort, serviceTime, event -> publishedEvents.add(event));
 
         postPort.register(post(POST_ID, OWNER_ID, PostInfo.Status.AVAILABLE));
         postPort.register(post(OTHER_POST_ID, OTHER_MEMBER_ID, PostInfo.Status.AVAILABLE));
@@ -90,6 +96,24 @@ class AcceptAppointmentHandlerTest {
     }
 
     // ---- 정상 흐름 ----
+
+    @Test
+    @Tag("304-exchange-restriction-write-guard")
+    @Tag("AC:304-exchange-restriction-write-guard:AC-3")
+    @DisplayName("이용 제한 수락자는 약속과 글 상태를 바꾸지 않고 EXCHANGE_019다")
+    void handle_restrictedAccepter_throwsMemberRestrictedWithoutWrites() {
+        givenDefaultExchangeAndProposal();
+        userPort.restrict(OWNER_ID);
+
+        ExchangeException exception = assertThrows(ExchangeException.class,
+                () -> handler.handle(command(APPOINTMENT_ID, OWNER_ID)));
+
+        assertEquals(ExchangeErrorCode.MEMBER_RESTRICTED, exception.getErrorCode());
+        assertEquals(AppointmentStatus.PROPOSED, stored(APPOINTMENT_ID).getStatus());
+        assertEquals(0, appointmentRepository.saveCount());
+        assertTrue(postPort.reserveRequests().isEmpty());
+        assertTrue(publishedEvents.isEmpty());
+    }
 
     @Test
     @DisplayName("받는 사람이 수락하면 CONFIRMED · 확정 시각 · 받는 사람 알림 30이 저장되고 시간 · 장소 · 아이템 · 제안자 알림은 그대로다")

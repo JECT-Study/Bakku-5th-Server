@@ -50,6 +50,10 @@ jobs:
     name: EC2 Blue/Green 배포
     needs: build-and-push
     runs-on: ubuntu-latest
+    outputs:
+      status: ${{ steps.ssm.outputs.status }}
+      slot: ${{ steps.ssm.outputs.slot }}
+      summary: ${{ steps.ssm.outputs.summary }}
     steps:
       - uses: aws-actions/configure-aws-credentials@v6
         with:
@@ -57,6 +61,7 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
 
       - name: SSM으로 deploy.sh 실행
+        id: ssm
         env:
           IMAGE: ${{ needs.build-and-push.outputs.image }}
         run: |
@@ -69,14 +74,116 @@ jobs:
             --query Command.CommandId --output text)
 
           STATUS=Pending
-          for _ in $(seq 1 60); do
+          for _ in $(seq 1 100); do
             sleep 5
             STATUS=$(aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$EC2_INSTANCE_ID" \
               --query Status --output text 2>/dev/null || echo Pending)
             case "$STATUS" in Success|Failed|Cancelled|TimedOut) break ;; esac
           done
 
-          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$EC2_INSTANCE_ID" \
-            --query '[StandardOutputContent, StandardErrorContent]' --output text
+          OUTPUT=$(aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$EC2_INSTANCE_ID" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text 2>/dev/null || true)
+          echo "$OUTPUT"
           echo "배포 상태: $STATUS"
+
+          SLOT=$(echo "$OUTPUT" | sed -n 's/.*트래픽 전환 완료: \([a-z]*\).*/\1/p' | head -n 1)
+          {
+            echo "status=$STATUS"
+            echo "slot=$SLOT"
+            echo "summary<<EOF"
+            echo "$OUTPUT" | grep -E '^(==>|!!)' | tail -n 10 || true
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
           [ "$STATUS" = Success ]
+
+  notify:
+    name: 디스코드 알림
+    needs: [build-and-push, deploy]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: 배포 결과 알림
+        continue-on-error: true
+        env:
+          WEBHOOK_URL: ${{ secrets.DISCORD_DEPLOY_WEBHOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RESULT: ${{ needs.build-and-push.result }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+          SSM_STATUS: ${{ needs.deploy.outputs.status }}
+          SLOT: ${{ needs.deploy.outputs.slot }}
+          SUMMARY: ${{ needs.deploy.outputs.summary }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          COMPARE_URL: ${{ github.event.compare }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+        run: |
+          if [ -z "$WEBHOOK_URL" ]; then
+            echo "DISCORD_DEPLOY_WEBHOOK_URL이 없어 알림을 보내지 않습니다."
+            exit 0
+          fi
+
+          if [ -z "$COMMIT_MESSAGE" ]; then
+            COMMIT_MESSAGE=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq .commit.message 2>/dev/null || true)
+          fi
+          TITLE_LINE=$(printf '%s\n' "$COMMIT_MESSAGE" | head -n 1)
+          SHORT_SHA=${GITHUB_SHA::7}
+
+          if [ "$BUILD_RESULT" = cancelled ] || [ "$DEPLOY_RESULT" = cancelled ]; then
+            TITLE="⏹️ 운영 배포 취소"; COLOR=9807270
+            NOTE="실행이 취소되었습니다. 서버 상태를 확인해 주세요."
+          elif [ "$BUILD_RESULT" != success ]; then
+            TITLE="❌ 운영 배포 실패 (이미지 빌드)"; COLOR=15158332
+            NOTE="운영 서버는 바뀌지 않았습니다."
+          elif [ "$DEPLOY_RESULT" = success ]; then
+            TITLE="🚀 운영 배포 성공"; COLOR=3066993
+            NOTE=""
+          elif [ -z "$SSM_STATUS" ]; then
+            TITLE="❌ 운영 배포 실패 (배포 명령 전)"; COLOR=15158332
+            NOTE="운영 서버는 바뀌지 않았습니다."
+          elif [ "$SSM_STATUS" = Failed ]; then
+            TITLE="❌ 운영 배포 실패"; COLOR=15158332
+            NOTE="기존 버전을 유지합니다."
+          else
+            TITLE="⚠️ 운영 배포 결과 확인 안 됨"; COLOR=15844367
+            NOTE="배포 상태: $SSM_STATUS. 서버에서 직접 확인해 주세요."
+          fi
+
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            WHO="수동 실행 $GITHUB_ACTOR"
+          else
+            WHO="머지 $GITHUB_ACTOR"
+          fi
+          if [ "$GITHUB_TRIGGERING_ACTOR" != "$GITHUB_ACTOR" ]; then
+            WHO="$WHO · 재실행 $GITHUB_TRIGGERING_ACTOR"
+          fi
+
+          if [ "$SLOT" = blue ]; then SERVER="green → blue"
+          elif [ "$SLOT" = green ]; then SERVER="blue → green"
+          else SERVER=""
+          fi
+
+          PAYLOAD=$(jq -n \
+            --arg title "$TITLE" --argjson color "$COLOR" --arg note "$NOTE" \
+            --arg commit "[\`$SHORT_SHA\`]($COMMIT_URL) $TITLE_LINE" \
+            --arg image "prod-$SHORT_SHA" --arg who "$WHO" --arg server "$SERVER" \
+            --arg compare "$COMPARE_URL" --arg run "$RUN_URL" --arg summary "$SUMMARY" \
+            --arg time "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{embeds: [{
+                title: $title,
+                url: $run,
+                color: $color,
+                description: (if $note == "" then null else $note end),
+                timestamp: $time,
+                fields: ([
+                  {name: "커밋", value: $commit},
+                  {name: "이미지", value: $image, inline: true},
+                  {name: "실행", value: $who, inline: true}
+                ]
+                + (if $server != "" then [{name: "서버", value: $server, inline: true}] else [] end)
+                + (if $compare != "" then [{name: "변경 범위", value: "[비교 보기](\($compare))"}] else [] end)
+                + (if $summary != "" then [{name: "배포 로그", value: ("```\n" + ($summary | .[0:900]) + "\n```")}] else [] end)
+                + [{name: "Actions", value: "[실행 보기](\($run))"}])
+              }]}')
+
+          curl -fsS -H "Content-Type: application/json" -d "$PAYLOAD" "$WEBHOOK_URL"

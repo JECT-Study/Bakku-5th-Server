@@ -2,6 +2,7 @@ package com.ject.user.application.service;
 
 import com.ject.common.core.time.ServiceTime;
 import com.ject.user.application.dto.ReportCommand;
+import com.ject.user.application.event.ReportReceived;
 import com.ject.user.application.port.MemberRepository;
 import com.ject.user.application.port.ReportRepository;
 import com.ject.user.domain.domain.Report;
@@ -9,23 +10,26 @@ import com.ject.user.domain.domain.ReportReason;
 import com.ject.user.domain.domain.ReportTargetType;
 import com.ject.user.domain.exception.AlreadyReportedException;
 import com.ject.user.domain.exception.ReportTargetNotFoundException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 신고 (RP-1). 신고는 DB에만 쌓고 1차는 개발자가 DB에서 확인해 PM에게 전달한다 (P-06-02).
+ * 신고 (RP-1). 접수된 신고는 운영자 채널 알림으로 알리고, 운영자가 운영 전용 경로에서 확인해 처리한다 (PM 12/04).
  */
 @Service
 public class ReportService {
 
     private final ReportRepository reportRepository;
     private final MemberRepository memberRepository;
+    private final ApplicationEventPublisher eventPublisher;
     private final ServiceTime serviceTime;
 
     public ReportService(ReportRepository reportRepository, MemberRepository memberRepository,
-                         ServiceTime serviceTime) {
+                         ApplicationEventPublisher eventPublisher, ServiceTime serviceTime) {
         this.reportRepository = reportRepository;
         this.memberRepository = memberRepository;
+        this.eventPublisher = eventPublisher;
         this.serviceTime = serviceTime;
     }
 
@@ -48,7 +52,10 @@ public class ReportService {
                     .filter(member -> !member.isWithdrawn())
                     .orElseThrow(() -> new ReportTargetNotFoundException(targetType.name(), command.targetId()));
         }
-        return reportRepository.saveIfAbsent(report)
+        Long reportId = reportRepository.saveIfAbsent(report)
                 .orElseThrow(() -> new AlreadyReportedException(targetType.name(), command.targetId()));
+        eventPublisher.publishEvent(new ReportReceived(reportId, targetType.name(), report.getReason().name(),
+                report.getReportedAt()));
+        return reportId;
     }
 }

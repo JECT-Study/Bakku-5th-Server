@@ -1,7 +1,11 @@
 package com.ject.user.api.controller;
 
+import com.ject.common.core.time.ServiceTime;
 import com.ject.user.api.exception.UserExceptionHandler;
+import com.ject.user.application.dto.NoShowSummary;
+import com.ject.user.application.dto.OpsMemberState;
 import com.ject.user.application.service.MemberOpsService;
+import com.ject.user.application.service.MemberStateOpsService;
 import com.ject.user.application.service.NoShowOpsService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -11,18 +15,23 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class OpsMemberControllerTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-05T03:00:00Z");
 
     private MockMvc mockMvc;
     private StubMemberOpsService memberOpsService;
@@ -32,10 +41,26 @@ class OpsMemberControllerTest {
     void setUp() {
         memberOpsService = new StubMemberOpsService();
         noShowOpsService = new StubNoShowOpsService();
-        mockMvc = MockMvcBuilders.standaloneSetup(new OpsMemberController(memberOpsService, noShowOpsService))
+        mockMvc = MockMvcBuilders.standaloneSetup(new OpsMemberController(memberOpsService,
+                        new StubMemberStateOpsService(), noShowOpsService,
+                        new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul")))))
                 .setControllerAdvice(new UserExceptionHandler())
                 .defaultResponseCharacterEncoding(StandardCharsets.UTF_8)
                 .build();
+    }
+
+    @Test
+    @DisplayName("회원 상태는 경고 누적 · 제한 여부 · 노쇼를 한 번에 준다")
+    void getState() throws Exception {
+        mockMvc.perform(get("/api/ops/members/7"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.memberId").value(7))
+                .andExpect(jsonPath("$.data.status").value("RESTRICTED"))
+                .andExpect(jsonPath("$.data.restrictedUntil").value("2026-12-12T12:00:00+09:00"))
+                .andExpect(jsonPath("$.data.warningCount").value(2))
+                .andExpect(jsonPath("$.data.noShow.confirmedCount").value(1))
+                .andExpect(jsonPath("$.data.noShow.pendingCount").value(3))
+                .andExpect(jsonPath("$.data.mannerScore").value(40));
     }
 
     @Test
@@ -109,12 +134,25 @@ class OpsMemberControllerTest {
         assertEquals(List.of("cancel:7:31"), noShowOpsService.calls);
     }
 
+    private static class StubMemberStateOpsService extends MemberStateOpsService {
+
+        StubMemberStateOpsService() {
+            super(null, null, null);
+        }
+
+        @Override
+        public OpsMemberState getState(Long memberId) {
+            return new OpsMemberState(memberId, "RESTRICTED", Instant.parse("2026-12-12T03:00:00Z"), 2,
+                    new NoShowSummary(1, 3), 5, 40, Instant.parse("2026-11-01T03:00:00Z"));
+        }
+    }
+
     private static class StubMemberOpsService extends MemberOpsService {
 
         private final List<String> calls = new ArrayList<>();
 
         StubMemberOpsService() {
-            super(null, null, null, null);
+            super(null, null, null, null, null);
         }
 
         @Override

@@ -46,6 +46,20 @@ class NotificationMessagesTest {
     }
 
     @Test
+    @DisplayName("약속 제안 만료는 제안한 쪽 · 받은 쪽에 같은 문장으로 보낸다")
+    void appointmentProposalExpired() {
+        // given & when
+        NotificationContent content = NotificationMessages.content(
+                NotificationType.APPOINTMENT_PROPOSAL_EXPIRED, "쿠로미덕후", null);
+
+        // then
+        assertTrue(NotificationMessages.isSupported(NotificationType.APPOINTMENT_PROPOSAL_EXPIRED));
+        assertEquals("쿠로미덕후", content.title());
+        assertEquals("약속 제안이 만료됐어요", content.body());
+        assertTrue(NotificationMessages.savesToList(NotificationType.APPOINTMENT_PROPOSAL_EXPIRED));
+    }
+
+    @Test
     @DisplayName("출시 후 알림은 아직 문장이 없어 보내지 않는다")
     void unsupported() {
         assertFalse(NotificationMessages.isSupported(NotificationType.WISHLIST_KEYWORD));

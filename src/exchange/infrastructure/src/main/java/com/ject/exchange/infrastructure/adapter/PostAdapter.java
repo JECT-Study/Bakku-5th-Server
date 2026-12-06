@@ -52,6 +52,15 @@ public class PostAdapter implements PostPort {
         changeStatus(postIds, postStatusChanger::release);
     }
 
+    @Override
+    public void completeDirectly(Long postId, Long requesterId) {
+        try {
+            postStatusChanger.completeDirectly(postId, requesterId);
+        } catch (PostStatusChangeRejectedException rejected) {
+            throw new PostStatusRejectedException(rejected.getPostId());
+        }
+    }
+
     private static void changeStatus(List<Long> postIds, Consumer<List<Long>> change) {
         try {
             change.accept(postIds);

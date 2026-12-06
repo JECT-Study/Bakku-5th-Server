@@ -81,24 +81,17 @@ class ImageKeyTest {
     }
 
     @Test
-    @DisplayName("tmp 이미지는 올린 회원만 볼 수 있다")
-    void canBeViewedBy_tmp() {
+    @DisplayName("tmp key는 올린 회원이 올린 것이다")
+    void isUploadedBy_tmp() {
         ImageKey key = ImageKey.parse("post/tmp/3/" + FILE);
 
-        assertTrue(key.canBeViewedBy(3L));
-        assertFalse(key.canBeViewedBy(4L));
+        assertTrue(key.isUploadedBy(3L));
+        assertFalse(key.isUploadedBy(4L));
     }
 
     @Test
-    @DisplayName("교환글 정식 이미지는 누구나 볼 수 있다")
-    void canBeViewedBy_postFinal() {
-        assertTrue(ImageKey.parse("post/10/" + FILE).canBeViewedBy(4L));
-    }
-
-    @Test
-    @DisplayName("교환 · 채팅 정식 이미지는 아직 볼 수 없다")
-    void canBeViewedBy_exchangeAndChatFinal() {
-        assertFalse(ImageKey.parse("exchange/10/" + FILE).canBeViewedBy(3L));
-        assertFalse(ImageKey.parse("chat/10/" + FILE).canBeViewedBy(3L));
+    @DisplayName("정식 key는 올린 회원 정보가 없어 누구의 것도 아니다")
+    void isUploadedBy_final() {
+        assertFalse(ImageKey.parse("chat/10/" + FILE).isUploadedBy(10L));
     }
 }

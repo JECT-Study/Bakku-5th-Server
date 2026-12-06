@@ -33,4 +33,10 @@ public interface PostPort {
      * 하나라도 바꿀 수 없으면 {@link PostStatusRejectedException}을 던지고 아무것도 바뀌지 않는다 (호출한 트랜잭션 롤백)
      */
     void release(List<Long> postIds);
+
+    /**
+     * 글 하나를 수동으로 교환 완료로 바꾸도록 post BC에 요청한다 (운영자가 직접 완료 처리).
+     * 바꿀 수 없으면 {@link PostStatusRejectedException}을 던지고 아무것도 바뀌지 않는다 (호출한 트랜잭션 롤백)
+     */
+    void completeDirectly(Long postId, Long requesterId);
 }

@@ -22,6 +22,7 @@ class FakePostPort implements PostPort {
     private final Map<Long, PostInfo> posts = new HashMap<>();
     private final List<List<Long>> reserveRequests = new ArrayList<>();
     private final List<List<Long>> completeRequests = new ArrayList<>();
+    private final List<DirectCompletionRequest> directCompletionRequests = new ArrayList<>();
     private final List<List<Long>> releaseRequests = new ArrayList<>();
     private final Set<Long> rejectedPostIds = new HashSet<>();
     private RuntimeException reserveFailure;
@@ -63,6 +64,12 @@ class FakePostPort implements PostPort {
         changeStatus(postIds, PostInfo.Status.AVAILABLE);
     }
 
+    @Override
+    public void completeDirectly(Long postId, Long requesterId) {
+        directCompletionRequests.add(new DirectCompletionRequest(postId, requesterId));
+        changeStatus(List.of(postId), PostInfo.Status.COMPLETED);
+    }
+
     /** post BC처럼 하나라도 거부되면 아무 글도 바꾸지 않는다. */
     private void changeStatus(List<Long> postIds, PostInfo.Status target) {
         postIds.stream()
@@ -77,6 +84,10 @@ class FakePostPort implements PostPort {
 
     List<List<Long>> completeRequests() {
         return completeRequests;
+    }
+
+    List<DirectCompletionRequest> directCompletionRequests() {
+        return directCompletionRequests;
     }
 
     List<List<Long>> releaseRequests() {
@@ -102,5 +113,8 @@ class FakePostPort implements PostPort {
 
     void register(PostInfo post) {
         posts.put(post.id(), post);
+    }
+
+    record DirectCompletionRequest(Long postId, Long requesterId) {
     }
 }
