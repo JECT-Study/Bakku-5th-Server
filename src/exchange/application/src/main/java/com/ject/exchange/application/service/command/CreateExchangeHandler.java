@@ -35,6 +35,7 @@ public class CreateExchangeHandler implements CommandHandler<CreateExchangeComma
 
     @Transactional
     public Long handle(CreateExchangeCommand command) {
+        validateNotRestricted(command.requesterId());
         PostInfo post = requestablePostOf(command.postId());
 
         ChatRoomInfo chatRoomLink = chatRoomPort.lockAndFind(command.postId(), command.requesterId());
@@ -139,6 +140,15 @@ public class CreateExchangeHandler implements CommandHandler<CreateExchangeComma
         if (postInfos.size() != offeredPostIds.size()
             || !postInfos.stream().allMatch(p -> p.isAttachableBy(requesterId))) {
             throw new ExchangeException(ExchangeErrorCode.POST_NOT_ATTACHABLE);
+        }
+    }
+
+    /**
+     * 이용 제한 중인 회원은 교환을 요청할 수 없다 (P-05-01). Handler의 첫 판정으로 둔다
+     */
+    private void validateNotRestricted(Long requesterId) {
+        if (userPort.isRestricted(requesterId)) {
+            throw new ExchangeException(ExchangeErrorCode.MEMBER_RESTRICTED);
         }
     }
 

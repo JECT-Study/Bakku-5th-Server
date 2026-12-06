@@ -144,6 +144,16 @@ class PostAdapterTest {
         assertTrue(postStatusChanger.completeCalls().isEmpty());
     }
 
+    @Test
+    @DisplayName("completeDirectly는 글과 작성자 ID로 post 직접 완료를 부른다")
+    void completeDirectly_delegatesToPost() {
+        postAdapter.completeDirectly(POST_P, MEMBER_B);
+
+        assertEquals(List.of(new FakePostStatusChanger.DirectCompletionRequest(POST_P, MEMBER_B)),
+                postStatusChanger.directCompletionCalls());
+        assertTrue(postStatusChanger.completeCalls().isEmpty());
+    }
+
     // ---- AC-10 · AC-16 거부 변환 ----
 
     @ParameterizedTest
@@ -180,5 +190,17 @@ class PostAdapterTest {
                 () -> postAdapter.release(List.of(POST_P, POST_Q1)));
 
         assertEquals(POST_Q1, exception.getPostId());
+    }
+
+    @Test
+    @DisplayName("post가 직접 완료를 거부하면 거부된 글 id를 담은 PostStatusRejectedException이다")
+    void completeDirectly_rejected_translatesWithPostId() {
+        postStatusChanger.rejectWith(new PostStatusChangeRejectedException(POST_P,
+                PostStatusChangeRejectedException.Reason.INVALID_STATUS, null));
+
+        PostStatusRejectedException exception = assertThrows(PostStatusRejectedException.class,
+                () -> postAdapter.completeDirectly(POST_P, MEMBER_B));
+
+        assertEquals(POST_P, exception.getPostId());
     }
 }

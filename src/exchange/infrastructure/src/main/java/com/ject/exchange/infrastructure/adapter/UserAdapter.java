@@ -5,6 +5,7 @@ import com.ject.exchange.application.port.UserPort;
 import com.ject.common.core.exception.DomainException;
 import com.ject.user.application.dto.MemberSummary;
 import com.ject.user.application.query.BlockRelationQuery;
+import com.ject.user.application.query.MemberRestrictionQuery;
 import com.ject.user.application.query.MemberSummaryQuery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -24,6 +25,7 @@ public class UserAdapter implements UserPort {
 
     private final MemberSummaryQuery memberSummaryQuery;
     private final BlockRelationQuery blockRelationQuery;
+    private final MemberRestrictionQuery memberRestrictionQuery;
 
     /**
      * 호출한 쪽의 트랜잭션 밖에서 조회한다.
@@ -72,5 +74,10 @@ public class UserAdapter implements UserPort {
     public boolean isBlocked(Long memberId, Long otherMemberId) {
         // user BC 계약이 양방향으로 본다 (C-09-2). 차단 행이 없으면 회원이 없어도 false
         return blockRelationQuery.isBlocked(memberId, otherMemberId);
+    }
+
+    @Override
+    public boolean isRestricted(Long memberId) {
+        return memberRestrictionQuery.getRestriction(memberId).restricted();
     }
 }

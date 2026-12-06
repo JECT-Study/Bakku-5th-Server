@@ -20,6 +20,8 @@ import com.ject.chat.application.dto.ChatRoomSummaryResult;
 import com.ject.chat.application.dto.ChatRoomRealtimeDeliveryResult;
 import com.ject.chat.application.dto.ChatRoomAccessStatus;
 import com.ject.chat.application.dto.ChatInputDisabledReason;
+import com.ject.chat.application.dto.ChatMemberUsageStatus;
+import com.ject.chat.application.dto.ChatNoShowSummary;
 import com.ject.chat.application.dto.ChatRoomDetailResult;
 import com.ject.chat.application.dto.ChatRoomLeaveImpact;
 import com.ject.chat.application.dto.CounterpartDetail;
@@ -759,7 +761,11 @@ class ChatWebSocketIntegrationTest {
                 counterpartLeft ? ChatRoomAccessStatus.READ_ONLY : ChatRoomAccessStatus.OPEN,
                 counterpartLeft ? ChatInputDisabledReason.COUNTERPART_LEFT : null,
                 new CounterpartDetail(counterpartLeft ? MEMBER_ID : COUNTERPART_ID, "상대", 3, counterpartLeft),
-                true, ChatRoomLeaveImpact.NONE, 117L);
+                true, ChatRoomLeaveImpact.NONE, 117L, usageStatus());
+    }
+
+    private static ChatMemberUsageStatus usageStatus() {
+        return new ChatMemberUsageStatus(new ChatNoShowSummary(0, 0), 0, null);
     }
 
     private static ChatReadStompRequest readRequestPayload() {

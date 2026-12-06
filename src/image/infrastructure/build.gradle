@@ -2,6 +2,9 @@ dependencies {
     implementation project(':image-domain')
     implementation project(':image-application')
 
+    // 교환 참여자 확인 (exchange 도메인 조회 계약)
+    implementation project(':exchange-application')
+
     // 설정 바인딩
     implementation 'org.springframework.boot:spring-boot'
 

@@ -13,6 +13,7 @@ class FakePostStatusChanger implements PostStatusChanger {
 
     private final List<List<Long>> reserveCalls = new ArrayList<>();
     private final List<List<Long>> completeCalls = new ArrayList<>();
+    private final List<DirectCompletionRequest> directCompletionCalls = new ArrayList<>();
     private final List<List<Long>> releaseCalls = new ArrayList<>();
     private PostStatusChangeRejectedException rejection;
 
@@ -41,6 +42,7 @@ class FakePostStatusChanger implements PostStatusChanger {
 
     @Override
     public void completeDirectly(Long postId, Long requesterId) {
+        directCompletionCalls.add(new DirectCompletionRequest(postId, requesterId));
         throwIfRejected();
     }
 
@@ -64,5 +66,12 @@ class FakePostStatusChanger implements PostStatusChanger {
 
     List<List<Long>> releaseCalls() {
         return releaseCalls;
+    }
+
+    List<DirectCompletionRequest> directCompletionCalls() {
+        return directCompletionCalls;
+    }
+
+    record DirectCompletionRequest(Long postId, Long requesterId) {
     }
 }

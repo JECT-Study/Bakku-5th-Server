@@ -83,7 +83,10 @@ class CompleteExchangeManuallyHandlerTest {
         assertEquals(EXCHANGE_ID, result);
         assertEquals(ExchangeStatus.COMPLETED,
                 exchangeRepository.findById(EXCHANGE_ID).orElseThrow().getStatus());
-        assertEquals(List.of(List.of(POST_ID)), postPort.completeRequests());
+        assertEquals(List.of(new FakePostPort.DirectCompletionRequest(POST_ID, OWNER_ID)),
+                postPort.directCompletionRequests());
+        assertTrue(postPort.completeRequests().isEmpty());
+        assertEquals(PostInfo.Status.COMPLETED, postPort.statusOf(POST_ID));
         assertEquals(PostInfo.Status.AVAILABLE, postPort.statusOf(OFFERED_POST_ID));
         assertEquals(2, events.size());
         ExchangeCompleted completed = assertInstanceOf(ExchangeCompleted.class, events.get(0));
@@ -95,6 +98,25 @@ class CompleteExchangeManuallyHandlerTest {
         assertEquals(EXCHANGE_ID, timeline.exchangeId());
         assertEquals(List.of(POST_ID), timeline.relatedPostIds());
         assertTrue(timeline.autoCompleted());
+    }
+
+    @Test
+    @DisplayName("직접 완료가 경쟁 상태로 거부되면 EXCHANGE_005이고 저장·약속 변경·이벤트 발행이 없다")
+    void handle_directCompletionRejected_throwsPostNotRequestableWithoutSideEffects() {
+        Exchange otherExchange = exchange(2L, 30L, ExchangeStatus.ACTIVE);
+        exchangeRepository.preload(otherExchange);
+        appointmentRepository.preload(proposedAppointment(50L, otherExchange));
+        postPort.rejectStatusChangeOf(POST_ID);
+
+        ExchangeException exception = assertThrows(ExchangeException.class,
+                () -> handler.handle(command(EXCHANGE_ID)));
+
+        assertEquals(ExchangeErrorCode.POST_NOT_REQUESTABLE, exception.getErrorCode());
+        assertEquals(ExchangeStatus.ACTIVE, exchangeRepository.findById(EXCHANGE_ID).orElseThrow().getStatus());
+        assertEquals(AppointmentStatus.PROPOSED, appointmentRepository.findById(50L).orElseThrow().getStatus());
+        assertEquals(0, exchangeRepository.saveCount());
+        assertEquals(0, appointmentRepository.saveCount());
+        assertTrue(events.isEmpty());
     }
 
     @Test
@@ -159,7 +181,7 @@ class CompleteExchangeManuallyHandlerTest {
 
         assertEquals(EXCHANGE_ID, result);
         assertTrue(events.isEmpty());
-        assertEquals(1, postPort.completeRequests().size());
+        assertEquals(1, postPort.directCompletionRequests().size());
     }
 
     @Test

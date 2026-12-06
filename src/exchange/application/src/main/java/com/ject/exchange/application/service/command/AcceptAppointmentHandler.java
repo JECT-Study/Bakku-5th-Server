@@ -7,6 +7,7 @@ import com.ject.exchange.application.dto.command.AcceptAppointmentCommand;
 import com.ject.exchange.application.dto.dto.PostInfo;
 import com.ject.exchange.application.port.PostPort;
 import com.ject.exchange.application.port.PostStatusRejectedException;
+import com.ject.exchange.application.port.UserPort;
 import com.ject.exchange.domain.domain.appointment.Appointment;
 import com.ject.exchange.domain.domain.appointment.AppointmentStatus;
 import com.ject.exchange.domain.domain.exchange.Exchange;
@@ -34,12 +35,16 @@ public class AcceptAppointmentHandler implements CommandHandler<AcceptAppointmen
     private final ExchangeRepository exchangeRepository;
     private final PostLockRepository postLockRepository;
     private final PostPort postPort;
+    private final UserPort userPort;
     private final ServiceTime serviceTime;
     private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
     public Long handle(AcceptAppointmentCommand command) {
+        if (userPort.isRestricted(command.accepterId())) {
+            throw new ExchangeException(ExchangeErrorCode.MEMBER_RESTRICTED);
+        }
         // 같은 글 · 첨부 글의 확정이 동시에 처리되지 않도록 걸린 글을 먼저 잠그고, 그 뒤에 약속을 처음 읽어 최신 상태로 판단한다 (E-05-1)
         List<Long> postIds = appointmentRepository.findPostIdsOf(command.appointmentId());
         postLockRepository.lockAll(postIds);

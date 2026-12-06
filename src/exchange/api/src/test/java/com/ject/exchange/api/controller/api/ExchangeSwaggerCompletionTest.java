@@ -17,13 +17,13 @@ class ExchangeSwaggerCompletionTest {
     private static final List<Class<?>> EXCHANGE_API_TYPES = List.of(ExchangeApi.class, AppointmentApi.class);
 
     @Test
-    @DisplayName("노출된 교환 API 13개는 Swagger 요약에 완료 표시가 있다")
+    @DisplayName("노출된 교환 API 14개는 Swagger 요약에 완료 표시가 있다")
     void exposedOperations_haveCompletionMark() {
         List<Method> operations = EXCHANGE_API_TYPES.stream()
                 .flatMap(apiType -> Arrays.stream(apiType.getDeclaredMethods()))
                 .toList();
 
-        assertEquals(13, operations.size());
+        assertEquals(14, operations.size());
         assertAll(operations.stream().map(method -> () -> {
             Operation operation = method.getAnnotation(Operation.class);
             assertTrue(operation != null && operation.summary().startsWith("✅ "),

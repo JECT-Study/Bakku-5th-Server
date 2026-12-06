@@ -376,7 +376,9 @@ class AppointmentConfirmationControllerTest {
                 .andExpect(jsonPath("$.data.confirmation.result").doesNotExist())
                 .andExpect(jsonPath("$.data.confirmation.autoCompleted").value(false))
                 .andExpect(jsonPath("$.data.confirmation.myAnswer").doesNotExist())
-                .andExpect(jsonPath("$.data.confirmation.resolvedAt").doesNotExist());
+                .andExpect(jsonPath("$.data.confirmation.resolvedAt").doesNotExist())
+                .andExpect(jsonPath("$.data.confirmation.partnerNotMetReason").doesNotExist())
+                .andExpect(jsonPath("$.data.confirmation.reasonDeadlineAt").doesNotExist());
     }
 
     @Test
@@ -392,6 +394,22 @@ class AppointmentConfirmationControllerTest {
                 .andExpect(jsonPath("$.data.confirmation.askedAt").value("2026-11-23T15:30:00+09:00"))
                 .andExpect(jsonPath("$.data.confirmation.result").doesNotExist())
                 .andExpect(jsonPath("$.data.confirmation.resolvedAt").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("A-2 상대가 NOT_MET 사유를 남겼으면 상대 사유와 askedAt 기준 3일 마감 시각을 반환한다")
+    void getAppointment_partnerNotMetReasonAndDeadline_returnsFields() throws Exception {
+        queryBus.willReturnAppointment(result(AppointmentStatus.NOT_MET,
+                new ConfirmationSummary(OPENS_AT, AppointmentStatus.NOT_MET, false, null, RESOLVED_AT,
+                        NotMetReason.MUTUAL_CANCEL, OPENS_AT.plus(Duration.ofDays(3)))));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/v1/appointments/{appointmentId}", APPOINTMENT_ID)
+                        .requestAttr(LoginMember.ATTRIBUTE, REQUESTER_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.confirmation.partnerNotMetReason").value("MUTUAL_CANCEL"))
+                .andExpect(jsonPath("$.data.confirmation.reasonDeadlineAt")
+                        .value("2026-11-26T15:30:00+09:00"));
     }
 
     @Test

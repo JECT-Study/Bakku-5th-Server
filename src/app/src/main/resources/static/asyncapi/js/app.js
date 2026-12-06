@@ -819,7 +819,7 @@
       },
       "x-stomp-command": "SUBSCRIBE",
       "x-implementation-status": "partial",
-      "x-implemented-scope": "messageCreatedEvent·messageUpdatedEvent·readPositionUpdatedEvent와 notificationChanged·participantStatusChanged 원인의 roomStateUpdatedEvent, LEFT counterpartStatusChangedEvent 발행 구현",
+      "x-implemented-scope": "messageCreatedEvent·messageUpdatedEvent·readPositionUpdatedEvent와 appointmentChanged·exchangeStateChanged·postUpdated·notificationChanged·participantStatusChanged 원인의 roomStateUpdatedEvent, LEFT counterpartStatusChangedEvent 발행 구현",
       "x-user-destination-scope": "principal-all-active-sessions",
       "x-duplicate-subscription-policy": "client-deduplicates-by-event-id",
       "x-parser-unique-object-id": "roomEvents"
@@ -1241,7 +1241,7 @@
         }
       ],
       "x-implementation-status": "partial",
-      "x-implemented-scope": "messageCreatedEvent·messageUpdatedEvent·readPositionUpdatedEvent와 notificationChanged·participantStatusChanged 원인의 roomStateUpdatedEvent, LEFT counterpartStatusChangedEvent가 저장 트랜잭션 커밋 뒤 발행됨",
+      "x-implemented-scope": "messageCreatedEvent·messageUpdatedEvent·readPositionUpdatedEvent와 appointmentChanged·exchangeStateChanged·postUpdated·notificationChanged·participantStatusChanged 원인의 roomStateUpdatedEvent, LEFT counterpartStatusChangedEvent가 저장 트랜잭션 커밋 뒤 발행됨",
       "x-user-destination-scope": "principal-all-active-sessions",
       "x-duplicate-subscription-policy": "client-deduplicates-by-event-id",
       "x-parser-unique-object-id": "sendRoomEvents"

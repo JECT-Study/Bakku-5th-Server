@@ -47,10 +47,7 @@ public record ImageKey(ImagePurpose purpose, Long uploaderId, Long targetId, Str
         return new ImageKey(purpose, null, targetId, fileName);
     }
 
-    public boolean canBeViewedBy(Long viewerId) {
-        if (isTmp()) {
-            return uploaderId.equals(viewerId);
-        }
-        return purpose == ImagePurpose.POST;
+    public boolean isUploadedBy(Long memberId) {
+        return isTmp() && uploaderId.equals(memberId);
     }
 }

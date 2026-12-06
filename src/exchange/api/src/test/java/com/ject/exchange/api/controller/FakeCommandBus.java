@@ -4,6 +4,7 @@ import com.ject.common.core.cqrs.command.Command;
 import com.ject.common.core.cqrs.command.CommandBus;
 import com.ject.exchange.application.dto.command.AcceptAppointmentCommand;
 import com.ject.exchange.application.dto.command.CancelAppointmentCommand;
+import com.ject.exchange.application.dto.command.CompleteExchangeManuallyCommand;
 import com.ject.exchange.application.dto.command.CreateExchangeCommand;
 import com.ject.exchange.application.dto.command.ProposeAppointmentCommand;
 import com.ject.exchange.application.dto.command.RejectAppointmentCommand;
@@ -32,6 +33,7 @@ class FakeCommandBus implements CommandBus {
     private Function<WithdrawAppointmentCommand, Long> withdrawAppointmentResponder;
     private Function<RespondConfirmationCommand, Long> respondConfirmationResponder;
     private Function<CancelAppointmentCommand, Long> cancelAppointmentResponder;
+    private Function<CompleteExchangeManuallyCommand, Long> completeExchangeManuallyResponder;
 
     FakeCommandBus(UpdateNewItemHandler updateNewItemHandler, CreateExchangeHandler createExchangeHandler) {
         this.updateNewItemHandler = updateNewItemHandler;
@@ -75,6 +77,11 @@ class FakeCommandBus implements CommandBus {
         this.cancelAppointmentResponder = responder;
     }
 
+    /** G-02-3 커맨드 응답(교환 id 또는 예외)을 정한다. */
+    void onCompleteExchangeManually(Function<CompleteExchangeManuallyCommand, Long> responder) {
+        this.completeExchangeManuallyResponder = responder;
+    }
+
     @Override
     @SuppressWarnings("unchecked")
     public <R> R send(Command<R> command) {
@@ -108,6 +115,10 @@ class FakeCommandBus implements CommandBus {
         if (command instanceof CancelAppointmentCommand cancelAppointmentCommand
                 && cancelAppointmentResponder != null) {
             return (R) cancelAppointmentResponder.apply(cancelAppointmentCommand);
+        }
+        if (command instanceof CompleteExchangeManuallyCommand completeExchangeManuallyCommand
+                && completeExchangeManuallyResponder != null) {
+            return (R) completeExchangeManuallyResponder.apply(completeExchangeManuallyCommand);
         }
         throw new IllegalStateException("이 테스트가 다루지 않는 커맨드: " + command);
     }

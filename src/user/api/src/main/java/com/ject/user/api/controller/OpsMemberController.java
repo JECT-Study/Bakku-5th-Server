@@ -1,13 +1,17 @@
 package com.ject.user.api.controller;
 
+import com.ject.common.core.time.ServiceTime;
 import com.ject.common.web.response.ApiResponse;
 import com.ject.user.api.dto.request.ConfirmNoShowRequest;
 import com.ject.user.api.dto.request.RestrictMemberRequest;
+import com.ject.user.api.dto.response.OpsMemberStateResponse;
 import com.ject.user.application.service.MemberOpsService;
+import com.ject.user.application.service.MemberStateOpsService;
 import com.ject.user.application.service.NoShowOpsService;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -24,11 +28,24 @@ import org.springframework.web.bind.annotation.RestController;
 public class OpsMemberController {
 
     private final MemberOpsService memberOpsService;
+    private final MemberStateOpsService memberStateOpsService;
     private final NoShowOpsService noShowOpsService;
+    private final ServiceTime serviceTime;
 
-    public OpsMemberController(MemberOpsService memberOpsService, NoShowOpsService noShowOpsService) {
+    public OpsMemberController(MemberOpsService memberOpsService, MemberStateOpsService memberStateOpsService,
+                               NoShowOpsService noShowOpsService, ServiceTime serviceTime) {
         this.memberOpsService = memberOpsService;
+        this.memberStateOpsService = memberStateOpsService;
         this.noShowOpsService = noShowOpsService;
+        this.serviceTime = serviceTime;
+    }
+
+    /**
+     * 조치를 판단할 때 보는 회원 상태. 경고 누적 · 제한 여부 · 노쇼를 한 번에 본다.
+     */
+    @GetMapping("/{memberId}")
+    public ApiResponse<OpsMemberStateResponse> getState(@PathVariable("memberId") Long memberId) {
+        return ApiResponse.success(OpsMemberStateResponse.from(memberStateOpsService.getState(memberId), serviceTime));
     }
 
     /**

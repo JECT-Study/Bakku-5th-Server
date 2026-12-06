@@ -294,7 +294,7 @@ class UpdateNewItemLockTest {
         postPort.register(new PostInfo(POST_ID, "치이카와 교환해요", null, OWNER_ID, PostInfo.Status.AVAILABLE));
         AcceptAppointmentHandler acceptHandler = new AcceptAppointmentHandler(appointmentRepository,
                 exchangeRepository, postLockRepository, postPort,
-                new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))), event -> { });
+                new FakeUserPort(), new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))), event -> { });
 
         // when: E-3 → A-4 순서
         handler.handle(validCommand(REQUESTER_ID));

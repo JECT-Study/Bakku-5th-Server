@@ -138,10 +138,14 @@ class GetAppointmentConfirmationTest {
                         RESOLVED_AT.plusSeconds(600)))));
         GetAppointmentHandler handler = handlerAt(RESOLVED_AT.plus(Duration.ofHours(1)));
 
-        ConfirmationSummary expected = new ConfirmationSummary(OPENS_AT, AppointmentStatus.NOT_MET, false,
-                ConfirmationAnswer.NOT_MET, RESOLVED_AT);
-        assertEquals(expected, handler.handle(query(REQUESTER_ID)).confirmation());
-        assertEquals(expected, handler.handle(query(OWNER_ID)).confirmation());
+        assertEquals(new ConfirmationSummary(OPENS_AT, AppointmentStatus.NOT_MET, false,
+                        ConfirmationAnswer.NOT_MET, RESOLVED_AT, NotMetReason.SELF_ABSENT,
+                        OPENS_AT.plus(Duration.ofDays(3))),
+                handler.handle(query(REQUESTER_ID)).confirmation());
+        assertEquals(new ConfirmationSummary(OPENS_AT, AppointmentStatus.NOT_MET, false,
+                        ConfirmationAnswer.NOT_MET, RESOLVED_AT, NotMetReason.NO_SHOW,
+                        OPENS_AT.plus(Duration.ofDays(3))),
+                handler.handle(query(OWNER_ID)).confirmation());
     }
 
     @Test
@@ -153,7 +157,8 @@ class GetAppointmentConfirmationTest {
 
         AppointmentResult result = handlerAt(RESOLVED_AT.plusSeconds(60)).handle(query(REQUESTER_ID));
 
-        assertEquals(new ConfirmationSummary(OPENS_AT, AppointmentStatus.NOT_MET, false, null, RESOLVED_AT),
+        assertEquals(new ConfirmationSummary(OPENS_AT, AppointmentStatus.NOT_MET, false, null, RESOLVED_AT,
+                        NotMetReason.ITEM_MISMATCH, OPENS_AT.plus(Duration.ofDays(3))),
                 result.confirmation());
     }
 

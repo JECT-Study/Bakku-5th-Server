@@ -24,6 +24,7 @@ import com.ject.exchange.domain.exception.ExchangeException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -33,6 +34,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 class ProposeAppointmentHandlerTest {
 
     /** 2026-10-26 14:00 (+09:00) */
@@ -64,6 +67,7 @@ class ProposeAppointmentHandlerTest {
     private FakeAppointmentRepository appointmentRepository;
     private FakePostPort postPort;
     private FakeUserPort userPort;
+    private List<Object> publishedEvents;
     private ServiceTime serviceTime;
     private ProposeAppointmentHandler handler;
 
@@ -73,9 +77,10 @@ class ProposeAppointmentHandlerTest {
         appointmentRepository = new FakeAppointmentRepository(exchangeRepository, NOW);
         postPort = new FakePostPort();
         userPort = new FakeUserPort();
+        publishedEvents = new ArrayList<>();
         serviceTime = new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul")));
         handler = new ProposeAppointmentHandler(exchangeRepository, appointmentRepository, postPort, userPort,
-                serviceTime, event -> { });
+                serviceTime, event -> publishedEvents.add(event));
 
         postPort.register(post(POST_ID, "치이카와 교환해요", OWNER_ID, PostInfo.Status.AVAILABLE));
         postPort.register(post(SOURCE_POST_31, "우사기 미니 피규어", REQUESTER_ID, PostInfo.Status.AVAILABLE));
@@ -83,6 +88,22 @@ class ProposeAppointmentHandlerTest {
     }
 
     // ---- 정상 흐름 ----
+
+    @Test
+    @Tag("304-exchange-restriction-write-guard")
+    @Tag("AC:304-exchange-restriction-write-guard:AC-2")
+    @DisplayName("이용 제한 제안자는 약속을 저장하지 않고 EXCHANGE_019다")
+    void handle_restrictedProposer_throwsMemberRestrictedWithoutSaving() {
+        exchangeRepository.preload(twoPostItemExchange(ExchangeStatus.ACTIVE));
+        userPort.restrict(REQUESTER_ID);
+
+        ExchangeException exception = assertThrows(ExchangeException.class,
+                () -> handler.handle(scheduledCommand(REQUESTER_ID, List.of(ITEM_31))));
+
+        assertEquals(ExchangeErrorCode.MEMBER_RESTRICTED, exception.getErrorCode());
+        assertEquals(0, appointmentRepository.saveCount());
+        assertTrue(publishedEvents.isEmpty());
+    }
 
     @Test
     @DisplayName("요청자가 시간 지정으로 제안하면 PROPOSED · 제안자 알림 30 · 만료 시각 null로 저장되고 그 id를 반환한다")

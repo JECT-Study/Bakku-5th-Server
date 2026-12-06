@@ -90,7 +90,7 @@ public class ReportOpsService {
                     memberOpsService.cancelWarning(memberId);
                 }
             }
-            // 삭제 자체는 교환글 모듈의 운영 경로에서 한다 (#224). 여기서는 처리 기록만 남긴다
+            // 삭제와 작성자 운영 안내는 교환글 모듈의 운영 경로에서 한다 (#224). 여기서는 처리 기록만 남긴다
             case CONTENT_DELETED -> { }
         }
     }

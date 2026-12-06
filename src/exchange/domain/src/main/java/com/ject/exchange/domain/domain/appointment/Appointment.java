@@ -274,6 +274,24 @@ public class Appointment {
     }
 
     /**
+     * 회원 이용 제한으로 인한 확정 약속 취소. 일반 취소(cancel)와 달리 교환 확인 질문이 열린 뒤에도 취소하고,
+     * 임박 취소로 기록하지 않는다 (#306)
+     * @param restrictedMemberId 제한된 회원 id (제안자 또는 받는 사람)
+     * @param restrictedAt 회원 제한이 확정된 시각. 취소 해결 시각(resolvedAt)으로 기록한다
+     */
+    public Appointment cancelByMemberRestriction(Long restrictedMemberId, Instant restrictedAt) {
+        if (!proposerUserId.equals(restrictedMemberId) && !receiverUserId.equals(restrictedMemberId)) {
+            throw new ExchangeException(ExchangeErrorCode.NOT_EXCHANGE_PARTICIPANT);
+        }
+        if (status != AppointmentStatus.CONFIRMED) {
+            throw new ExchangeException(ExchangeErrorCode.INVALID_APPOINTMENT_STATUS);
+        }
+        return new Appointment(id, exchangeId, proposerUserId, receiverUserId, AppointmentStatus.CANCELED,
+                time, place, itemIds, expiresAt, proposerReminderOffsetMinutes, receiverReminderOffsetMinutes,
+                confirmedAt, restrictedAt, confirmationReplies, createdAt, updatedAt, restrictedMemberId, false);
+    }
+
+    /**
      * 게시글 정리(운영자 삭제 등)로 인한 시스템 취소. 참여자 동의나 식별 없이 진행 중(PROPOSED·CONFIRMED) 약속만
      * 허용하고, 이미 끝난 상태의 직접 호출은 명시적으로 거부한다. 취소 회원과 임박 취소는 기록하지 않는다
      * (#245 확정 결정 1·3)

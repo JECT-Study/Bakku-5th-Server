@@ -56,7 +56,7 @@ class ReportOpsServiceTest {
         ServiceTime serviceTime = new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul")));
         OperationNoticeSender noticeSender = new OperationNoticeSender(publishedEvents::add);
         MemberOpsService memberOpsService = new MemberOpsService(memberRepository, new FakeRefreshTokenRepository(),
-                noticeSender, serviceTime);
+                noticeSender, event -> { }, serviceTime);
         reportOpsService = new ReportOpsService(reportRepository, memberOpsService, serviceTime);
     }
 

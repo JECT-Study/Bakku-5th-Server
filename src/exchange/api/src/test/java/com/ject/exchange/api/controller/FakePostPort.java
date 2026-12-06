@@ -45,6 +45,11 @@ class FakePostPort implements PostPort {
     public void release(List<Long> postIds) {
     }
 
+    @Override
+    public void completeDirectly(Long postId, Long requesterId) {
+        throw new UnsupportedOperationException();
+    }
+
     /** post 글 상태를 알 수 없을 때 Adapter가 던지는 예외를 흉내 낸다 (#107 AC-17). */
     void failLookupWith(RuntimeException failure) {
         this.lookupFailure = failure;

@@ -33,7 +33,7 @@ npx --yes @asyncapi/cli@5.0.7 generate fromTemplate \
 | `/user/queue/chat-errors` 구독·명령 오류 전송 | 구현됨 |
 | `MESSAGE_CREATED` 방 이벤트 발행 | 구현됨 |
 | CARD·SYSTEM `MESSAGE_CREATED`, CARD `MESSAGE_UPDATED` 방 이벤트 발행 | 구현됨 |
-| `ROOM_STATE_UPDATED`, `COUNTERPART_STATUS_CHANGED` 실제 발행 | 부분 구현 (알림 변경, 명시적 나가기) |
+| `ROOM_STATE_UPDATED`, `COUNTERPART_STATUS_CHANGED` 실제 발행 | 부분 구현 (약속 확정·취소, 교환 완료, 대상/첨부 교환글 수정·삭제, 알림 변경, 명시적 나가기) |
 | `/user/queue/chat-rooms` 목록 구독 허용 | 구현됨 |
 | 사용자 채팅 목록 이벤트(`ROOM_SUMMARY_UPDATED`, `ROOM_REMOVED`, `TOTAL_UNREAD_COUNT_UPDATED`) 실제 발행 | 부분 구현 (메시지·읽음·알림 변경·명시적 나가기) |
 

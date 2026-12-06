@@ -68,6 +68,14 @@ public class ChatRoom {
     }
 
     /**
+     * 조회 회원이 현재 참여 중인지 확인한다. 참여 이력이 있고 아직 나가지 않았으면 true (#302)
+     */
+    public boolean isCurrentParticipant(Long memberId) {
+        return participants.stream()
+                .anyMatch(participant -> participant.getMemberId().equals(memberId) && !participant.hasLeft());
+    }
+
+    /**
      * 조회 회원의 현재 참여자를 찾는다. 참여자가 아니거나 이미 나갔으면 CHAT_002
      */
     public ChatParticipant currentParticipantOf(Long memberId) {

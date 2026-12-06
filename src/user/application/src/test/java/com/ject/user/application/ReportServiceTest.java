@@ -2,6 +2,7 @@ package com.ject.user.application;
 
 import com.ject.common.core.time.ServiceTime;
 import com.ject.user.application.dto.ReportCommand;
+import com.ject.user.application.event.ReportReceived;
 import com.ject.user.application.service.ReportService;
 import com.ject.user.domain.domain.BirthDate;
 import com.ject.user.domain.domain.Member;
@@ -22,6 +23,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -35,6 +38,7 @@ class ReportServiceTest {
 
     private FakeMemberRepository memberRepository;
     private FakeReportRepository reportRepository;
+    private List<Object> publishedEvents;
     private ReportService reportService;
     private Long me;
     private Long other;
@@ -43,7 +47,8 @@ class ReportServiceTest {
     void setUp() {
         memberRepository = new FakeMemberRepository();
         reportRepository = new FakeReportRepository();
-        reportService = new ReportService(reportRepository, memberRepository,
+        publishedEvents = new ArrayList<>();
+        reportService = new ReportService(reportRepository, memberRepository, publishedEvents::add,
                 new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul"))));
         me = memberRepository.save(member("쿠로미덕후")).getId();
         other = memberRepository.save(member("하치와레러버")).getId();
@@ -136,6 +141,31 @@ class ReportServiceTest {
         assertThrows(ReportTargetNotFoundException.class,
                 () -> reportService.report(command("MEMBER", other, "FRAUD", null)));
         assertTrue(reportRepository.saved().isEmpty());
+    }
+
+    @Test
+    @DisplayName("접수된 신고는 운영자 채널 알림으로 알리고, 개인정보는 담지 않는다")
+    void report_publishesOpsAlert() {
+        // when
+        Long reportId = reportService.report(command("CHAT_ROOM", 87L, "EXTERNAL_TRADE", null));
+
+        // then
+        assertEquals(1, publishedEvents.size());
+        ReportReceived event = (ReportReceived) publishedEvents.getFirst();
+        assertEquals(new ReportReceived(reportId, "CHAT_ROOM", "EXTERNAL_TRADE", NOW), event);
+    }
+
+    @Test
+    @DisplayName("이미 신고한 대상이면 알리지 않는다")
+    void report_duplicateDoesNotPublish() {
+        // given
+        reportService.report(command("CHAT_ROOM", 87L, "EXTERNAL_TRADE", null));
+        publishedEvents.clear();
+
+        // when & then
+        assertThrows(AlreadyReportedException.class,
+                () -> reportService.report(command("CHAT_ROOM", 87L, "EXTERNAL_TRADE", null)));
+        assertTrue(publishedEvents.isEmpty());
     }
 
     private ReportCommand command(String targetType, Long targetId, String reason, String detail) {

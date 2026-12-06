@@ -19,6 +19,7 @@ class FakePostPort implements PostPort {
     private final List<List<Long>> reserveRequests = new ArrayList<>();
     private final List<List<Long>> completeRequests = new ArrayList<>();
     private final List<List<Long>> releaseRequests = new ArrayList<>();
+    private final List<List<Long>> lookupRequests = new ArrayList<>();
     private RuntimeException reserveFailure;
 
     @Override
@@ -28,6 +29,7 @@ class FakePostPort implements PostPort {
 
     @Override
     public List<PostInfo> findAllByIds(List<Long> postIds) {
+        lookupRequests.add(List.copyOf(postIds));
         return postIds.stream()
                 .map(posts::get)
                 .filter(Objects::nonNull)
@@ -55,6 +57,11 @@ class FakePostPort implements PostPort {
         releaseRequests.add(List.copyOf(postIds));
     }
 
+    @Override
+    public void completeDirectly(Long postId, Long requesterId) {
+        throw new UnsupportedOperationException();
+    }
+
     List<List<Long>> completeRequests() {
         return completeRequests;
     }
@@ -69,6 +76,10 @@ class FakePostPort implements PostPort {
 
     List<List<Long>> reserveRequests() {
         return reserveRequests;
+    }
+
+    List<List<Long>> lookupRequests() {
+        return lookupRequests;
     }
 
     void register(PostInfo post) {
