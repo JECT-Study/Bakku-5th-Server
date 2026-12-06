@@ -227,5 +227,6 @@ class PostCleanupAppointmentCancelCommandServiceTest {
                 throw new PostStatusRejectedException(rejectedPostId);
             }
         }
+        @Override public void completeDirectly(Long postId, Long requesterId) { throw new UnsupportedOperationException(); }
     }
 }

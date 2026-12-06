@@ -83,7 +83,10 @@ class CompleteExchangeManuallyHandlerTest {
         assertEquals(EXCHANGE_ID, result);
         assertEquals(ExchangeStatus.COMPLETED,
                 exchangeRepository.findById(EXCHANGE_ID).orElseThrow().getStatus());
-        assertEquals(List.of(List.of(POST_ID)), postPort.completeRequests());
+        assertEquals(List.of(new FakePostPort.DirectCompletionRequest(POST_ID, OWNER_ID)),
+                postPort.directCompletionRequests());
+        assertTrue(postPort.completeRequests().isEmpty());
+        assertEquals(PostInfo.Status.COMPLETED, postPort.statusOf(POST_ID));
         assertEquals(PostInfo.Status.AVAILABLE, postPort.statusOf(OFFERED_POST_ID));
         assertEquals(2, events.size());
         ExchangeCompleted completed = assertInstanceOf(ExchangeCompleted.class, events.get(0));
@@ -95,6 +98,18 @@ class CompleteExchangeManuallyHandlerTest {
         assertEquals(EXCHANGE_ID, timeline.exchangeId());
         assertEquals(List.of(POST_ID), timeline.relatedPostIds());
         assertTrue(timeline.autoCompleted());
+    }
+
+    @Test
+    @DisplayName("직접 완료가 거부되면 교환 저장과 이벤트 발행을 하지 않는다")
+    void handle_directCompletionRejected_doesNotSaveOrPublishEvents() {
+        postPort.rejectStatusChangeOf(POST_ID);
+
+        assertThrows(com.ject.exchange.application.port.PostStatusRejectedException.class,
+                () -> handler.handle(command(EXCHANGE_ID)));
+
+        assertEquals(ExchangeStatus.ACTIVE, exchangeRepository.findById(EXCHANGE_ID).orElseThrow().getStatus());
+        assertTrue(events.isEmpty());
     }
 
     @Test
@@ -159,7 +174,7 @@ class CompleteExchangeManuallyHandlerTest {
 
         assertEquals(EXCHANGE_ID, result);
         assertTrue(events.isEmpty());
-        assertEquals(1, postPort.completeRequests().size());
+        assertEquals(1, postPort.directCompletionRequests().size());
     }
 
     @Test

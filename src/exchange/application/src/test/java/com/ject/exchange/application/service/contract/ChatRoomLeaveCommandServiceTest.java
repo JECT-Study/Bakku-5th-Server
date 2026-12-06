@@ -242,6 +242,7 @@ class ChatRoomLeaveCommandServiceTest {
         @Override public void reserve(List<Long> postIds) { throw new UnsupportedOperationException(); }
         @Override public void complete(List<Long> postIds) { completed = List.copyOf(postIds); }
         @Override public void release(List<Long> postIds) { released = List.copyOf(postIds); }
+        @Override public void completeDirectly(Long postId, Long requesterId) { throw new UnsupportedOperationException(); }
     }
 
     private static final class RecordingEventPublisher implements ApplicationEventPublisher {
