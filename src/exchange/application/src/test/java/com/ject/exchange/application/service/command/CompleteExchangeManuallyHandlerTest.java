@@ -101,14 +101,21 @@ class CompleteExchangeManuallyHandlerTest {
     }
 
     @Test
-    @DisplayName("직접 완료가 거부되면 교환 저장과 이벤트 발행을 하지 않는다")
-    void handle_directCompletionRejected_doesNotSaveOrPublishEvents() {
+    @DisplayName("직접 완료가 경쟁 상태로 거부되면 EXCHANGE_005이고 저장·약속 변경·이벤트 발행이 없다")
+    void handle_directCompletionRejected_throwsPostNotRequestableWithoutSideEffects() {
+        Exchange otherExchange = exchange(2L, 30L, ExchangeStatus.ACTIVE);
+        exchangeRepository.preload(otherExchange);
+        appointmentRepository.preload(proposedAppointment(50L, otherExchange));
         postPort.rejectStatusChangeOf(POST_ID);
 
-        assertThrows(com.ject.exchange.application.port.PostStatusRejectedException.class,
+        ExchangeException exception = assertThrows(ExchangeException.class,
                 () -> handler.handle(command(EXCHANGE_ID)));
 
+        assertEquals(ExchangeErrorCode.POST_NOT_REQUESTABLE, exception.getErrorCode());
         assertEquals(ExchangeStatus.ACTIVE, exchangeRepository.findById(EXCHANGE_ID).orElseThrow().getStatus());
+        assertEquals(AppointmentStatus.PROPOSED, appointmentRepository.findById(50L).orElseThrow().getStatus());
+        assertEquals(0, exchangeRepository.saveCount());
+        assertEquals(0, appointmentRepository.saveCount());
         assertTrue(events.isEmpty());
     }
 

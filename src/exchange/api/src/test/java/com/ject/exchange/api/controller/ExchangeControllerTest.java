@@ -4,6 +4,7 @@ import com.ject.common.web.auth.LoginMember;
 import com.ject.common.web.auth.LoginMemberArgumentResolver;
 import com.ject.common.web.image.ImageUrlResolver;
 import com.ject.exchange.api.exception.ExchangeExceptionHandler;
+import com.ject.exchange.application.dto.command.CompleteExchangeManuallyCommand;
 import com.ject.exchange.application.dto.command.UpdateNewItemCommand;
 import com.ject.exchange.application.dto.query.GetExchangeQuery;
 import com.ject.exchange.application.service.command.UpdateNewItemHandler;
@@ -13,6 +14,8 @@ import com.ject.exchange.domain.domain.exchange.OfferType;
 import com.ject.exchange.domain.domain.exchange.OfferedItem;
 import com.ject.exchange.domain.domain.exchange.vo.ItemDescription;
 import com.ject.exchange.domain.domain.exchange.vo.ItemName;
+import com.ject.exchange.domain.exception.ExchangeErrorCode;
+import com.ject.exchange.domain.exception.ExchangeException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -61,6 +64,7 @@ class ExchangeControllerTest {
     private static final String ORIGINAL_DESCRIPTION = "가챠에서 두 개 나와서 하나 교환해요";
     private static final String UPDATE_URL = "/api/v1/exchanges/{exchangeId}/new-item";
     private static final String CREATE_URL = "/api/v1/exchanges";
+    private static final String MANUAL_COMPLETION_URL = "/api/v1/exchanges/posts/{postId}/manual-completion";
     private static final String ONE_IMAGE_KEY = "[\"exchange/tmp/a.jpg\"]";
 
     private FakeExchangeRepository exchangeRepository;
@@ -249,6 +253,28 @@ class ExchangeControllerTest {
                 .andExpect(jsonPath("$.code").value("EXCHANGE_010"));
 
         assertStoredItemUnchanged();
+    }
+
+    @Test
+    @DisplayName("G-02-3 수동 완료 경쟁 거부면 409 EXCHANGE_005를 반환한다")
+    void completeExchangeManually_postStatusRejected_returnsExchange005() throws Exception {
+        commandBus.onCompleteExchangeManually(command -> {
+            throw new ExchangeException(ExchangeErrorCode.POST_NOT_REQUESTABLE);
+        });
+
+        mockMvc.perform(post(MANUAL_COMPLETION_URL, POST_ID)
+                        .requestAttr(LoginMember.ATTRIBUTE, OWNER_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"exchangeId\": " + EXCHANGE_ID + "}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("EXCHANGE_005"));
+
+        CompleteExchangeManuallyCommand command = assertInstanceOf(CompleteExchangeManuallyCommand.class,
+                commandBus.sentCommands().get(0));
+        assertEquals(POST_ID, command.postId());
+        assertEquals(EXCHANGE_ID, command.exchangeId());
+        assertEquals(OWNER_ID, command.ownerId());
     }
 
     // ---- 요청 검증 실패 ----
