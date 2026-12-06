@@ -64,7 +64,7 @@ public class CompleteExchangeManuallyHandler implements CommandHandler<CompleteE
         Instant now = serviceTime.now();
         Exchange completed = exchange.completeManually(command.ownerId(), now);
         // post 요청이 실패하면 교환도 완료되지 않아야 하므로 저장보다 먼저 요청한다 (기존 완료 흐름과 같음)
-        postPort.complete(List.of(command.postId()));
+        postPort.completeDirectly(command.postId(), command.ownerId());
         exchangeRepository.save(completed);
         cancelPendingProposalsOn(command.postId(), now);
         eventPublisher.publishEvent(new ExchangeCompleted(completed.getId(),

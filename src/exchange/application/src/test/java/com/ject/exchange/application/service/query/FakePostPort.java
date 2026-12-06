@@ -57,6 +57,11 @@ class FakePostPort implements PostPort {
         releaseRequests.add(List.copyOf(postIds));
     }
 
+    @Override
+    public void completeDirectly(Long postId, Long requesterId) {
+        throw new UnsupportedOperationException();
+    }
+
     List<List<Long>> completeRequests() {
         return completeRequests;
     }
