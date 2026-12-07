@@ -187,16 +187,17 @@ class PostControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"용산", "마포구 동교동", "서울 마포구 동교동", "서울특별시", "서울특별시 a b c d"})
-    @DisplayName("PO-1 지역이 시/도 + 1~3단어 형식이 아니면 COMMON_001")
+    @ValueSource(strings = {"  ", "가나다라마바사아자차가나다라마바사아자차가나다라마바사아자차가나다라마바사아자차가나다라마바사아자차"
+            + "가나다라마바사아자차가나다라마바사아자차가나다라마바사아자차가나다라마바사아자차가나다라마바사아자차가"})
+    @DisplayName("PO-1 지역이 비었거나 100자를 넘으면 COMMON_001")
     void createPost_invalidRegionName_returnsCommon001(String regionName) throws Exception {
         expectCommon001(createPost(CREATE_BODY.replace("서울특별시 마포구 동교동", regionName)));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"경기도 성남시 분당구 정자동", "세종특별자치시 조치원읍", "강원도 춘천시 효자동",
-            "강원특별자치도 춘천시 효자동", "전북특별자치도 전주시 완산구 중앙동"})
-    @DisplayName("PO-1 지역이 시/도로 시작하는 2~4단어면 받는다")
+    @ValueSource(strings = {"경기도 성남시 분당구 정자동 178-1", "경상북도 포항시 북구 흥해읍 마산리 123",
+            "서울 강남구 역삼동 858", "서울특별시 마포구 동교동"})
+    @DisplayName("PO-1 지역은 주소 원문 그대로 받는다")
     void createPost_validRegionName_returns201(String regionName) throws Exception {
         createPost(CREATE_BODY.replace("서울특별시 마포구 동교동", regionName))
                 .andExpect(status().isCreated());
@@ -309,9 +310,9 @@ class PostControllerTest {
     }
 
     @Test
-    @DisplayName("PO-4 지역이 시/도로 시작하지 않으면 COMMON_001")
-    void updatePost_invalidRegionName_returnsCommon001() throws Exception {
-        expectCommon001(updatePost(UPDATE_BODY.replace("서울특별시 마포구 동교동", "마포구 동교동"), 3L));
+    @DisplayName("PO-4 지역이 비어 있으면 COMMON_001")
+    void updatePost_blankRegionName_returnsCommon001() throws Exception {
+        expectCommon001(updatePost(UPDATE_BODY.replace("서울특별시 마포구 동교동", "  "), 3L));
     }
 
     @Test
