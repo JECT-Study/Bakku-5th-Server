@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class SearchPlacesHandlerTest {
@@ -21,24 +22,39 @@ class SearchPlacesHandlerTest {
             "서울특별시 강남구 역삼동 858", "서울특별시 강남구 강남대로 396", 37.4979500, 127.0276900);
 
     @Test
-    @DisplayName("검색어 앞뒤 공백을 빼고 두 곳에서 찾아, 지역 검색 결과 뒤에 주소 결과를 붙인다")
-    void search_localThenAddress() {
+    @DisplayName("지역 검색 결과가 있으면 그대로 주고 주소 검색은 하지 않는다")
+    void search_localFound() {
         // given
         FakePlaceSearcher searcher = new FakePlaceSearcher(List.of(SHOP));
         FakeAddressGeocoder geocoder = new FakeAddressGeocoder(List.of(ADDRESS));
         SearchPlacesHandler handler = new SearchPlacesHandler(searcher, geocoder);
 
         // when
-        List<PlaceResult> places = handler.handle(new SearchPlacesQuery("  강남대로 396 "));
+        List<PlaceResult> places = handler.handle(new SearchPlacesQuery("  강남역 "));
 
         // then
-        assertEquals("강남대로 396", searcher.received);
-        assertEquals("강남대로 396", geocoder.received);
-        assertEquals(List.of(SHOP, ADDRESS), places);
+        assertEquals("강남역", searcher.received);
+        assertNull(geocoder.received);
+        assertEquals(List.of(SHOP), places);
     }
 
     @Test
-    @DisplayName("지역 검색이 실패하면 주소 결과만 준다")
+    @DisplayName("지역 검색 결과가 없으면 검색어 앞뒤 공백을 빼고 주소 검색 결과를 준다")
+    void search_localEmpty() {
+        // given
+        FakeAddressGeocoder geocoder = new FakeAddressGeocoder(List.of(ADDRESS));
+        SearchPlacesHandler handler = new SearchPlacesHandler(new FakePlaceSearcher(List.of()), geocoder);
+
+        // when
+        List<PlaceResult> places = handler.handle(new SearchPlacesQuery("  강남대로 396 "));
+
+        // then
+        assertEquals("강남대로 396", geocoder.received);
+        assertEquals(List.of(ADDRESS), places);
+    }
+
+    @Test
+    @DisplayName("지역 검색이 실패하면 주소 검색 결과를 준다")
     void search_localFails() {
         // given
         SearchPlacesHandler handler = new SearchPlacesHandler(
@@ -52,17 +68,17 @@ class SearchPlacesHandlerTest {
     }
 
     @Test
-    @DisplayName("주소 검색이 실패하면 지역 검색 결과만 준다")
-    void search_geocodeFails() {
+    @DisplayName("지역 검색 결과가 없고 주소 검색이 실패하면 빈 목록을 준다")
+    void search_localEmptyGeocodeFails() {
         // given
         SearchPlacesHandler handler = new SearchPlacesHandler(
-                new FakePlaceSearcher(List.of(SHOP)), new FakeAddressGeocoder(null));
+                new FakePlaceSearcher(List.of()), new FakeAddressGeocoder(null));
 
         // when
         List<PlaceResult> places = handler.handle(new SearchPlacesQuery("강남역"));
 
         // then
-        assertEquals(List.of(SHOP), places);
+        assertEquals(List.of(), places);
     }
 
     @Test

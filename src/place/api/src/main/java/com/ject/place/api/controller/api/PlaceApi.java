@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public interface PlaceApi {
 
     @Operation(summary = "장소 검색",
-            description = "역 · 가게 등 장소(네이버 지역 검색, 최대 5개) 뒤에 주소(Geocoding, 최대 5개)를 붙여 줍니다. "
+            description = "역 · 가게 등 장소(네이버 지역 검색, 최대 5개)를 줍니다. 장소가 없으면 주소 검색(Geocoding, 최대 5개) 결과를 줍니다. "
                     + "다음 페이지는 없습니다. 교환 장소(게시글)와 약속 장소를 고를 때 씁니다.")
     @GetMapping("/search")
     ApiResponse<PlaceSearchResponse> searchPlaces(

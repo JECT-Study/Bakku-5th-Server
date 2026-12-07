@@ -9,7 +9,6 @@ import com.ject.place.domain.exception.PlaceSearchUnavailableException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -22,20 +21,22 @@ public class SearchPlacesHandler implements QueryHandler<SearchPlacesQuery, List
     @Override
     public List<PlaceResult> handle(SearchPlacesQuery query) {
         String keyword = query.query().strip();
-        List<PlaceResult> places = new ArrayList<>();
         boolean localFailed = false;
         try {
-            places.addAll(placeSearcher.search(keyword));
+            List<PlaceResult> places = placeSearcher.search(keyword);
+            if (!places.isEmpty()) {
+                return places;
+            }
         } catch (PlaceSearchUnavailableException e) {
             localFailed = true;
         }
         try {
-            places.addAll(addressGeocoder.geocode(keyword));
+            return addressGeocoder.geocode(keyword);
         } catch (PlaceSearchUnavailableException e) {
             if (localFailed) {
                 throw e;
             }
+            return List.of();
         }
-        return places;
     }
 }
