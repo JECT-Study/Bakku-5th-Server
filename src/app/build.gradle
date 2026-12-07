@@ -22,6 +22,8 @@ dependencies {
     runtimeOnly project(':image-infrastructure')
     implementation project(':notification-api')
     runtimeOnly project(':notification-infrastructure')
+    implementation project(':place-api')
+    runtimeOnly project(':place-infrastructure')
     implementation project(':post-api')
     runtimeOnly project(':post-infrastructure')
     implementation project(':reputation-api')
