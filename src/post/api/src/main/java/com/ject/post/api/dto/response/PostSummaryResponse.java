@@ -18,7 +18,8 @@ public record PostSummaryResponse(
         @Schema(description = "제품명", example = "치이카와 하치와레 가챠 키링")
         String title,
 
-        @Schema(description = "저장한 원본 (시/도 + 구 + 동)", example = "서울특별시 마포구 동교동")
+        @Schema(description = "저장한 주소 원문. 새 글은 지번 주소, 이전 글은 시/도 + 구 + 동. 카드에는 구 + 동만 잘라 보여준다",
+                example = "서울특별시 마포구 동교동 165-8")
         String regionName,
 
         @Schema(description = "게시글 상태. 홈 목록은 AVAILABLE만", example = "AVAILABLE")

@@ -90,6 +90,15 @@ app:
       region: ${S3_REGION:garage}
       access-key: ${S3_ACCESS_KEY:}
       secret-key: ${S3_SECRET_KEY:}
+  place:
+    # 네이버 지역 검색 API (developers.naver.com) 키. 비우면 지역 검색 결과 없이 주소 결과만 준다
+    naver-search:
+      client-id: ${NAVER_SEARCH_CLIENT_ID:}
+      client-secret: ${NAVER_SEARCH_CLIENT_SECRET:}
+    # NCP Maps Geocoding 키. 비우면 주소 결과 없이 지역 검색 결과만 준다. 둘 다 비우면 PLACE_001
+    naver-cloud-maps:
+      client-id: ${NAVER_CLOUD_MAPS_CLIENT_ID:}
+      client-secret: ${NAVER_CLOUD_MAPS_CLIENT_SECRET:}
   fcm:
     # Firebase 서비스 계정 키 JSON을 Base64로 인코딩한 값. 비우면 푸시를 보내지 않고 로그만 남긴다 (로컬 · 테스트)
     credentials: ${FCM_CREDENTIALS:}
