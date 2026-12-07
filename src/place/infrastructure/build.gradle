@@ -1,0 +1,13 @@
+dependencies {
+    implementation project(':place-domain')
+    implementation project(':place-application')
+
+    // 네이버 지역 검색 API 호출 · 설정 바인딩
+    implementation 'org.springframework:spring-web'
+    implementation 'org.springframework.boot:spring-boot'
+    implementation 'org.slf4j:slf4j-api'
+
+    // 테스트
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'tools.jackson.core:jackson-databind'
+}
