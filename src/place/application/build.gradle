@@ -1,0 +1,6 @@
+dependencies {
+    api project(':place-domain')
+
+    // 빈 등록
+    implementation 'org.springframework:spring-context'
+}
