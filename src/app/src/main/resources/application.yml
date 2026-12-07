@@ -91,7 +91,7 @@ app:
       access-key: ${S3_ACCESS_KEY:}
       secret-key: ${S3_SECRET_KEY:}
   place:
-    # 네이버 지역 검색 API (developers.naver.com) 키. 비우면 지역 검색 결과 없이 주소 결과만 준다
+    # 네이버 지역 검색 API (NCP NAVER API HUB) 키. 비우면 지역 검색 결과 없이 주소 결과만 준다
     naver-search:
       client-id: ${NAVER_SEARCH_CLIENT_ID:}
       client-secret: ${NAVER_SEARCH_CLIENT_SECRET:}
