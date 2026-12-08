@@ -23,8 +23,9 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 class NaverPlaceSearcherTest {
 
-    private static final String GANGNAM_URL = "https://openapi.naver.com/v1/search/local.json"
+    private static final String GANGNAM_URL = "https://naverapihub.apigw.ntruss.com/search/v1/local"
             + "?query=%EA%B0%95%EB%82%A8%EC%97%AD&display=5&sort=random";
+    private static final MediaType TEXT_PLAIN_UTF8 = MediaType.parseMediaType("text/plain;charset=UTF-8");
 
     private MockRestServiceServer server;
     private NaverPlaceSearcher searcher;
@@ -125,8 +126,8 @@ class NaverPlaceSearcherTest {
 
     private void respond(String body) {
         server.expect(requestTo(GANGNAM_URL))
-                .andExpect(header("X-Naver-Client-Id", "client-id"))
-                .andExpect(header("X-Naver-Client-Secret", "client-secret"))
-                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+                .andExpect(header("X-NCP-APIGW-API-KEY-ID", "client-id"))
+                .andExpect(header("X-NCP-APIGW-API-KEY", "client-secret"))
+                .andRespond(withSuccess(body, TEXT_PLAIN_UTF8));
     }
 }
