@@ -6,8 +6,8 @@ dependencies {
     implementation 'org.springframework:spring-web'
     implementation 'org.springframework.boot:spring-boot'
     implementation 'org.slf4j:slf4j-api'
+    implementation 'tools.jackson.core:jackson-databind'
 
     // 테스트
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
-    testImplementation 'tools.jackson.core:jackson-databind'
 }

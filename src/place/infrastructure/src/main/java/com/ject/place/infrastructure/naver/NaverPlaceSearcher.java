@@ -5,6 +5,8 @@ import com.ject.place.application.port.PlaceSearcher;
 import com.ject.place.domain.exception.PlaceSearchUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -20,7 +22,7 @@ import java.util.regex.Pattern;
 public class NaverPlaceSearcher implements PlaceSearcher {
 
     private static final Logger log = LoggerFactory.getLogger(NaverPlaceSearcher.class);
-    private static final String LOCAL_SEARCH_URL = "https://openapi.naver.com/v1/search/local.json";
+    private static final String LOCAL_SEARCH_URL = "https://naverapihub.apigw.ntruss.com/search/v1/local";
     private static final int DISPLAY = 5;
     private static final double COORDINATE_SCALE = 10_000_000.0;
     private static final Pattern TAG = Pattern.compile("<[^>]*>");
@@ -29,7 +31,11 @@ public class NaverPlaceSearcher implements PlaceSearcher {
     private final NaverSearchProperties properties;
 
     public NaverPlaceSearcher(RestClient placeRestClient, NaverSearchProperties properties) {
-        this.restClient = placeRestClient;
+        JacksonJsonHttpMessageConverter converter = new JacksonJsonHttpMessageConverter();
+        converter.setSupportedMediaTypes(List.of(MediaType.APPLICATION_JSON, MediaType.TEXT_PLAIN));
+        this.restClient = placeRestClient.mutate()
+                .messageConverters(converters -> converters.add(0, converter))
+                .build();
         this.properties = properties;
     }
 
@@ -56,8 +62,8 @@ public class NaverPlaceSearcher implements PlaceSearcher {
         try {
             return restClient.get()
                     .uri(uri)
-                    .header("X-Naver-Client-Id", properties.clientId())
-                    .header("X-Naver-Client-Secret", properties.clientSecret())
+                    .header("X-NCP-APIGW-API-KEY-ID", properties.clientId())
+                    .header("X-NCP-APIGW-API-KEY", properties.clientSecret())
                     .retrieve()
                     .body(LocalSearchResponse.class);
         } catch (RestClientException e) {
@@ -70,6 +76,7 @@ public class NaverPlaceSearcher implements PlaceSearcher {
         Double lat = coordinateOf(item.mapy());
         Double lng = coordinateOf(item.mapx());
         if (lat == null || lng == null) {
+            log.warn("좌표를 읽지 못한 장소 제외 title={} mapx={} mapy={}", item.title(), item.mapx(), item.mapy());
             return null;
         }
         return new PlaceResult(clean(item.title()), clean(item.category()), clean(item.address()),
