@@ -179,6 +179,21 @@ public interface AppointmentEntityRepository extends JpaRepository<AppointmentEn
     List<Long> findAutoCompletionCandidateIds(@Param("status") AppointmentStatus status,
                                               @Param("deadline") Instant deadline, Pageable pageable);
 
+    // 교환 확인 개시 후보(#330): CONFIRMED만 대상으로, SCHEDULED는 scheduledAt, NOW는 confirmedAt이 기준 시각(deadline,
+    // 즉 now - 확인 지연) 이전이면 후보다. 엔티티를 올리지 않는 스칼라 조회로 잠금 전에 쓴다
+    @Query("""
+            select a.id
+            from AppointmentEntity a
+            where a.status = :status
+              and ((a.timeType = com.ject.exchange.domain.domain.appointment.AppointmentTimeType.SCHEDULED
+                    and a.scheduledAt <= :deadline)
+                or (a.timeType = com.ject.exchange.domain.domain.appointment.AppointmentTimeType.NOW
+                    and a.confirmedAt <= :deadline))
+            order by a.id
+            """)
+    List<Long> findConfirmationCandidateIds(@Param("status") AppointmentStatus status,
+                                            @Param("deadline") Instant deadline, Pageable pageable);
+
     // 약속 제안 자동 만료 후보(E-10-1, #261): 상태와 만료 시각 경계만 보는 스칼라 조회로 잠금 전에 쓴다 (AC-3)
     @Query("""
             select a.id

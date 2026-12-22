@@ -441,6 +441,14 @@ public class Appointment {
         return base == null ? null : base.plus(CONFIRMATION_DELAY);
     }
 
+    /**
+     * 교환 확인 개시 기준 시각(약속 시각 또는 확정 시각)부터 개시까지의 지연(30분). infra가 개시 후보를 거를 때
+     * 재사용해 confirmationOpensAt()과 같은 기준을 쓴다 (#330)
+     */
+    public static Duration confirmationDelay() {
+        return CONFIRMATION_DELAY;
+    }
+
     private boolean wasConfirmed() {
         // 회원 탈퇴로 PROPOSED가 CANCELED가 될 수 있어(#139), 확정 이력 없이 취소된 약속과 구분한다
         if (status == AppointmentStatus.CANCELED) {
