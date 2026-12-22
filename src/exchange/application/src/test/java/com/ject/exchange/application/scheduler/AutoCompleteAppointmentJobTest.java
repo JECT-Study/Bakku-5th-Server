@@ -2,7 +2,9 @@ package com.ject.exchange.application.scheduler;
 
 import com.ject.common.core.time.ServiceTime;
 import com.ject.exchange.application.service.command.AutoCompleteAppointmentService;
+import com.ject.exchange.application.service.command.OpenExchangeConfirmationService;
 import com.ject.exchange.domain.repository.AppointmentAutoCompletionCandidateRepository;
+import com.ject.exchange.domain.repository.AppointmentConfirmationCandidateRepository;
 import com.ject.exchange.domain.repository.AppointmentProposalExpirationCandidateRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -71,6 +73,33 @@ class AutoCompleteAppointmentJobTest {
         ServiceTime serviceTime = new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul")));
         ExpireAppointmentProposalJob job = new ExpireAppointmentProposalJob(
                 candidateRepository, service, serviceTime);
+
+        job.run();
+
+        assertEquals(List.of(1L, 2L, 3L), processedIds);
+    }
+
+    @Test
+    @DisplayName("교환 확인 개시 후보 한 건이 실패해도 다음 후보를 계속 처리한다")
+    void run_oneConfirmationCandidateFails_continuesRemainingCandidates() {
+        List<Long> processedIds = new ArrayList<>();
+        AppointmentConfirmationCandidateRepository candidateRepository = (now, limit) -> {
+            assertEquals(NOW, now);
+            assertEquals(100, limit);
+            return List.of(1L, 2L, 3L);
+        };
+        OpenExchangeConfirmationService service = new OpenExchangeConfirmationService(null, null, null) {
+            @Override
+            public boolean openIfDue(Long appointmentId) {
+                processedIds.add(appointmentId);
+                if (appointmentId == 2L) {
+                    throw new IllegalStateException("두 번째 후보 처리 실패");
+                }
+                return true;
+            }
+        };
+        ServiceTime serviceTime = new ServiceTime(Clock.fixed(NOW, ZoneId.of("Asia/Seoul")));
+        OpenExchangeConfirmationJob job = new OpenExchangeConfirmationJob(candidateRepository, service, serviceTime);
 
         job.run();
 

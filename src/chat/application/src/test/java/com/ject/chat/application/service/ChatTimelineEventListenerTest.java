@@ -25,7 +25,7 @@ class ChatTimelineEventListenerTest {
                 .filter(method -> method.isAnnotationPresent(TransactionalEventListener.class))
                 .toArray(Method[]::new);
 
-        assertEquals(8, eventHandlers.length);
+        assertEquals(9, eventHandlers.length);
         for (Method eventHandler : eventHandlers) {
             TransactionalEventListener annotation = eventHandler.getAnnotation(TransactionalEventListener.class);
             assertEquals(TransactionPhase.AFTER_COMMIT, annotation.phase());
@@ -41,7 +41,7 @@ class ChatTimelineEventListenerTest {
                 .filter(method -> method.isAnnotationPresent(Transactional.class))
                 .toArray(Method[]::new);
 
-        assertEquals(8, handlers.length);
+        assertEquals(9, handlers.length);
         for (Method handler : handlers) {
             Transactional annotation = handler.getAnnotation(Transactional.class);
             assertEquals(Propagation.REQUIRES_NEW, annotation.propagation());

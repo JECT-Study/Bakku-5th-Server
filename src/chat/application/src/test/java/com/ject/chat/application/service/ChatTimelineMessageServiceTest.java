@@ -24,6 +24,7 @@ import com.ject.common.event.exchange.AppointmentProposalResolution;
 import com.ject.common.event.exchange.AppointmentProposalResolved;
 import com.ject.common.event.exchange.AppointmentProposed;
 import com.ject.common.event.exchange.ExchangeTimelineCompleted;
+import com.ject.common.event.exchange.ExchangeConfirmationOpened;
 import com.ject.common.event.notification.NotificationRequested;
 import com.ject.common.event.notification.NotificationTargetType;
 import com.ject.common.event.notification.NotificationType;
@@ -97,6 +98,30 @@ class ChatTimelineMessageServiceTest {
         service.createAppointmentProposal(event);
 
         assertEquals(savesAfterFirstHandling, messageRepository.saveCount);
+        assertEquals(List.of(), publishedEvents);
+    }
+
+    @Test
+    @DisplayName("교환 확인 개시는 카드를 한 번 저장하고 생성·방 상태 이벤트를 한 번씩 발행한다")
+    void openExchangeConfirmation_savesIdempotentCardAndPublishesRealtimeEvents() {
+        ExchangeConfirmationOpened event = new ExchangeConfirmationOpened(APPOINTMENT_ID, EXCHANGE_ID, OCCURRED_AT);
+
+        service.openExchangeConfirmation(event);
+
+        ChatMessage saved = messageRepository.messages.getFirst();
+        CardContent content = assertInstanceOf(CardContent.class, saved.getContent());
+        assertEquals(CardType.EXCHANGE_CONFIRMATION, content.cardType());
+        assertEquals(APPOINTMENT_ID, content.targetId());
+        assertEquals("appointment:31:confirmation-opened:room:51:card-created", saved.getServerEventKey());
+        assertEquals(List.of(
+                new ChatMessageChanged(saved.getId(), ChatMessageChangeType.CREATED),
+                new ChatRoomStateChanged(List.of(ROOM_ID), ChatRoomStateChangeReason.APPOINTMENT_CHANGED)
+        ), publishedEvents);
+
+        publishedEvents.clear();
+        service.openExchangeConfirmation(event);
+
+        assertEquals(1, messageRepository.messages.size());
         assertEquals(List.of(), publishedEvents);
     }
 

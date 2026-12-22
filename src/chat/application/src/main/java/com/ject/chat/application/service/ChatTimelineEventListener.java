@@ -4,6 +4,7 @@ import com.ject.common.event.exchange.AppointmentCanceled;
 import com.ject.common.event.exchange.AppointmentConfirmed;
 import com.ject.common.event.exchange.AppointmentProposalResolved;
 import com.ject.common.event.exchange.AppointmentProposed;
+import com.ject.common.event.exchange.ExchangeConfirmationOpened;
 import com.ject.common.event.exchange.ExchangeNewItemUpdated;
 import com.ject.common.event.exchange.ExchangeTimelineCompleted;
 import com.ject.common.event.post.PostDeleted;
@@ -46,6 +47,11 @@ public class ChatTimelineEventListener {
     @TransactionalEventListener
     public void onExchangeTimelineCompleted(ExchangeTimelineCompleted event) {
         chatTimelineMessageService.completeExchangeTimeline(event);
+    }
+
+    @TransactionalEventListener
+    public void onExchangeConfirmationOpened(ExchangeConfirmationOpened event) {
+        chatTimelineMessageService.openExchangeConfirmation(event);
     }
 
     @TransactionalEventListener

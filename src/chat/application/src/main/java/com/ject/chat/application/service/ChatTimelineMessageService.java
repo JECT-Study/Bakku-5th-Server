@@ -20,6 +20,7 @@ import com.ject.common.event.exchange.AppointmentCanceled;
 import com.ject.common.event.exchange.AppointmentConfirmed;
 import com.ject.common.event.exchange.AppointmentProposalResolved;
 import com.ject.common.event.exchange.AppointmentProposed;
+import com.ject.common.event.exchange.ExchangeConfirmationOpened;
 import com.ject.common.event.exchange.ExchangeNewItemUpdated;
 import com.ject.common.event.exchange.ExchangeTimelineCompleted;
 import com.ject.common.event.notification.NotificationRequested;
@@ -78,6 +79,22 @@ public class ChatTimelineMessageService {
 
         String key = "appointment:" + event.appointmentId() + ":proposed:room:" + roomId + ":card-created";
         createCardIfAbsent(roomId, CardType.APPOINTMENT_PROPOSAL, event.appointmentId(), key);
+    }
+
+    /**
+     * 교환 확인 개시. 방에 EXCHANGE_CONFIRMATION 카드를 한 번만 생성한다. 실패하면 exchange 쪽은 롤백되지 않고
+     * 다음 job 실행이 같은 후보로 다시 시도한다 (#330)
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void openExchangeConfirmation(ExchangeConfirmationOpened event) {
+        Long roomId = roomOfExchange(event.exchangeId());
+        lockRooms(Set.of(roomId), event.appointmentId());
+
+        String key = "appointment:" + event.appointmentId() + ":confirmation-opened:room:" + roomId
+                + ":card-created";
+        if (createCardIfAbsent(roomId, CardType.EXCHANGE_CONFIRMATION, event.appointmentId(), key)) {
+            publishRoomStateChanged(Set.of(roomId), ChatRoomStateChangeReason.APPOINTMENT_CHANGED);
+        }
     }
 
     /**
